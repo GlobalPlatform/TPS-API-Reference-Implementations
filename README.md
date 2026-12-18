@@ -32,8 +32,8 @@ The crates that make up a shipped TPS Client API implementation are `no_std` by 
 an opt-in `std` feature used for host-side testing and tooling. Platform-specific code is
 featurized rather than assumed, so the same sources build for a host and for bare metal.
 
-The developer tools in this workspace (`cose-tool`, `edn-tool`, `cbor-tui`, `ts-highlight`,
-`cddl`, the GUI and the tree-sitter grammars) are `std`-only by design — they are not intended
+The developer tools in this workspace (`cose-tool`, `edn-tool`, `cbor-tui`, `cbor-mcp`,
+`ts-highlight`, `cddl`, `cbor-ide` and the tree-sitter grammars) are `std`-only by design — they are not intended
 to be deployed to a constrained target.
 
 `tock/` contains a bare-metal validation of the Client API on [TockOS](https://tockos.org),
@@ -55,6 +55,9 @@ flash tooling is complete, with on-hardware observation documented as a manual s
 
 `CODE_REVIEW_CAMPAIGN.md` tracks the multi-stage spec-compliance and code review of the core
 crates.
+
+On the toolchain side, `tps_cbor_ide` is available. The only platforms the IDE has been exercised on are Linux/X11 and Windows 11. The application runs on MacOS, but has
+known visual and functional glitches.
 
 ## Crates
 
@@ -96,8 +99,17 @@ crates.
   against a schema, and generating `tps_minicbor` encoders/decoders from a schema.
 - `tps_cbor_tui` provides `cbor-tui`, a terminal workbench for CDDL editing, CBOR/EDN viewing
   and COSE sign/encrypt.
-- `tps_cbor_gui` is a cross-platform Tauri GUI IDE for the CBOR/COSE/CDDL ecosystem. The Rust
-  crate lives in `tps_cbor_gui/src-tauri`.
+- `tps_cbor_mcp` provides `cbor-mcp`, a [Model Context Protocol](https://modelcontextprotocol.io)
+  server exposing bounded CBOR inspection, pinpointed CDDL checking, IETF corpus search and
+  COSE sign/verify by key alias, so that a coding agent gets byte offsets rather than prose.
+- `tps_cbor_ide` provides `cbor-ide`, a native [GPUI Kit](https://crates.io/crates/gpui-kit)
+  workbench for the same artifacts, with no webview and no Node toolchain. It is a **separate,
+  isolated Cargo workspace** — one version of the `tree-sitter` crate per Cargo resolution is the
+  reason — so the root `cargo build --workspace` does not include it. See
+  `tps_cbor_ide/README.md`.
+- `tps_cbor_core` is the domain layer `cbor-ide` and `cbor-tui` share: the document model,
+  conversion, span mapping, CDDL validation and tracing, COSE and the on-disk key store. It
+  exists so each of those algorithms has one tested implementation rather than one per front end.
 - `tps_ts_highlight_tool` provides `ts-highlight`, a terminal syntax-highlighting preview for
   the tree-sitter grammars below.
 - `tree-sitter-cddl` is a tree-sitter grammar for CDDL.

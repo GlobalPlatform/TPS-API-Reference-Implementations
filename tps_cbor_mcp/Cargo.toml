@@ -1,0 +1,50 @@
+#***************************************************************************************************
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries
+# SPDX-License-Identifier: MIT
+#*************************************************************************************************/
+
+[package]
+name = "tps_cbor_mcp"
+version = "0.10.2"
+authors = ["Jeremy O'Donoghue <jodonogh@qti.qualcomm.com>"]
+edition = "2024"
+license = "MIT"
+description = "Model Context Protocol server exposing CBOR, EDN, CDDL and COSE inspection over tps_cbor_core"
+homepage = "https://globalplatform.org"
+repository = "https://github.com/GlobalPlatform/TPS-API-Reference-Implementations"
+rust-version = "1.85"
+readme = "README.md"
+keywords = ["cbor", "cddl", "cose", "mcp"]
+categories = ["development-tools", "encoding"]
+# Not published: this is a developer tool whose interface is the MCP tool set rather than a Rust
+# API, and it depends on tps_cbor_core, which is itself publish = false.
+publish = false
+
+[[bin]]
+name = "cbor-mcp"
+path = "src/main.rs"
+
+[dependencies]
+# Every domain operation this server exposes is core's. Nothing here reimplements one: the alias
+# rule, the config directory layout and the CBOR/CDDL/COSE work are all taken from there.
+tps_cbor_core = { path = "../tps_cbor_core" }
+
+# Three things core does not re-export, following the precedent in tps_cbor_tui/Cargo.toml:
+#   tps_cddl  -- Config, SEMANTICS, and ast::offset_to_line_col, which is the only sanctioned
+#                line/column conversion in the workspace.
+#   tps_cose  -- decode_cose_key, which the signing and verifying tools need to turn stored bytes
+#                into a key. core's cose::ops takes a borrowed CoseKey.
+#   zeroize   -- Zeroizing, for key bytes between the store and the operation.
+tps_cddl = { path = "../tps_cddl", version = "0.10.0", features = ["modules"] }
+tps_cose = { path = "../tps_cose", version = "0.10.0", features = [
+    "ring",
+    "std",
+    "cose_sign",
+    "float",
+] }
+zeroize = "1"
+
+# The transport. No async runtime: JSON-RPC over stdio is request/response on one connection, so
+# the loop is sequential and blocking. See README.md for why that is a deliberate constraint.
+serde_json = { version = "1", default-features = false, features = ["std"] }
+clap = { version = "4", features = ["derive"] }

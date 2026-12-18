@@ -14,6 +14,9 @@
       <package file="$PROJECT_DIR$/tps_cbor_core">
         <feature name="default" enabled="true" />
       </package>
+      <package file="$PROJECT_DIR$/tps_cbor_mcp">
+        <feature name="default" enabled="true" />
+      </package>
       <package file="$PROJECT_DIR$/tps_cbor_tui">
         <feature name="default" enabled="true" />
       </package>
@@ -59,12 +62,11 @@
     </cargoProject>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support.">
+    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cddl/src/ast.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/src/ast.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cddl/tests/cli.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/tests/cli.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cddl/tests/rfc_examples.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/tests/rfc_examples.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -187,7 +189,7 @@
       <workItem from="1793037971812" duration="323000" />
       <workItem from="1793873885380" duration="1160000" />
       <workItem from="1797598189492" duration="663000" />
-      <workItem from="1797603200633" duration="6752000" />
+      <workItem from="1797603200633" duration="7404000" />
     </task>
     <task id="LOCAL-00001" summary="Update tps_client_common and tps_error to version 0.10&#10;- Prelude to extensive (breaking) changes.&#10;- Updated dependencies and to Rust 2024.&#10;- Added README.md for tps_client_common&#10;- Added test cases&#10;- Added safety invariants to tps_client_common documentation.&#10;- Code review and tests generated with AI assistance.">
       <option name="closed" value="true" />
@@ -349,7 +351,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797617734248</updated>
     </task>
-    <option name="localTasksCounter" value="21" />
+    <task id="LOCAL-00021" summary="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output.">
+      <option name="closed" value="true" />
+      <created>1797618539146</created>
+      <option name="number" value="00021" />
+      <option name="presentableId" value="LOCAL-00021" />
+      <option name="project" value="LOCAL" />
+      <updated>1797618539146</updated>
+    </task>
+    <option name="localTasksCounter" value="22" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -401,6 +411,7 @@
     <MESSAGE value="Tree sitters. Version bump and improve docs." />
     <MESSAGE value="Version bump and docs improved." />
     <MESSAGE value="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support." />
-    <option name="LAST_COMMIT_MESSAGE" value="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support." />
+    <MESSAGE value="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output." />
+    <option name="LAST_COMMIT_MESSAGE" value="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output." />
   </component>
 </project>
