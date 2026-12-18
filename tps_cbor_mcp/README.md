@@ -4,27 +4,9 @@ Provides `cbor-mcp`, a [Model Context Protocol](https://modelcontextprotocol.io)
 CBOR, CDDL and COSE work over `tps_cbor_core` — the same domain layer behind `tps_cbor_tui` and
 `tps_cbor_ide`, so all three frontends give the same answers.
 
-It exists to fix two specific things about working on these artifacts from a command line.
-
-**No offsets.** `cddl check-cbor`'s prose output reports this, and nothing more:
-
-```
-mismatch at Report: expected map matching schema, got map of 3 keys
-```
-
-No path, no byte offset, no failing rule — while the TUI and the IDE both consume
-`tps_cbor_core::cddl::trace` and show byte offsets with jump-to-position. A byte offset is
-precisely the thing a caller cannot work out for itself.
-
-That gap has since been closed on the CLI as well: `cddl check-cbor --json` reports the same
-`failures` events this server does, deepest first, each with the absolute byte range of the input
-it was matching and the span in the schema it was matching against, plus the `semantics` block.
-The two were built from one decision and report the same thing, so the argument for this server is
-now the other one — bounding — together with what `cddl_check` adds around the verdict: the EDN
-excerpt at the failing offset, and a reply sized for a context window rather than a terminal.
-
-**Unbounded output.** CBOR extended diagnostic notation runs close to twice the size of the CBOR
-it describes. Measured on this repository's own examples:
+It exists to allow an agent to work on CBOR, COSE and CDDL artifacts using less context
+than if it called the command line tools directly. CBOR extended diagnostic notation runs
+close to twice the size of the CBOR  it describes. Measured on this repository's own examples:
 
 | Input | CBOR | EDN | Ratio |
 |---|---|---|---|
@@ -33,20 +15,6 @@ it describes. Measured on this repository's own examples:
 
 The larger of those is around 95,000 tokens, and a caller cannot tell which case it has before
 looking. Every tool here is bounded and reports what it elided.
-
-Those are `edn-tool decode`'s output. `cbor_inspect` quotes a larger EDN size for the same file —
-578,716 bytes for `large_uint_array.cbor`, a ratio of 2.95× rather than 1.95× — and the difference
-is **indentation**, not annotation: `edn-tool decode` calls
-`write_diagnostic_all_fmt`, which emits one line, while `cbor_inspect` goes through
-`tps_cbor_core::SpanMap`, whose text is byte-identical to `convert::cbor_to_edn` — the
-pretty-printed rendering both the IDE and the TUI display. Both numbers are real, and the one in a
-reply is the one that reply is bounding.
-
-This paragraph used to say the larger figure was "`SpanMap`'s span-annotated render", as though
-carrying the span table made the text bigger. It does not: `SpanMap::build` and `cbor_to_edn` both
-call `write_diagnostic_pretty_all_fmt`, and `tps_cbor_core`'s
-`the_reported_edn_length_matches_the_plain_conversion` test pins them equal. The giveaway was
-that a pretty-printed rendering cannot be smaller than the flat one it indents.
 
 ## Not for embedded targets
 
@@ -67,13 +35,13 @@ The libraries underneath it — `tps_minicbor`, `tps_cddl`, `tps_cose` — remai
 | `cose_sign` | Sign this payload with a stored key, by alias |
 | `cose_verify` | Does this COSE_Sign1 verify, with which key, identified how? |
 
-Five, not thirty, because a tool's schema is spent on *every* request of a session whether or not
-the tool is called. What is missing is missing on purpose: `cbor_wellformed`, `edn_to_cbor`,
-`cddl_validate`, `cddl_generate` and COSE encryption are all reachable from `cddl`, `edn-tool` and
-`cose-tool` with `--json`, which costs nothing until invoked. The survivors are the three things
-no CLI here can do at all, plus the two COSE operations that must hold key material — which is
-the whole reason they are not CLI calls, since a CLI needs `--key <file>` and handing out the path
-to a private key is what the key store gate exists to prevent.
+The set of tools has been carefully chosen because a tool's schema is spent on *every*
+request of a session whether or not the tool is called. What is missing has been chosen deliberately: 
+`cbor_wellformed`, `edn_to_cbor`, `cddl_validate`, `cddl_generate` and COSE encryption are all
+reachable from `cddl`, `edn-tool` and `cose-tool` with `--json`, which cost nothing until invoked.
+The tools here sare the three things no CLI here can do, plus the two COSE operations that must hold
+key material — which is the reason they are not CLI calls, since a CLI needs `--key <file>` and handing
+out the path to a private key is what the key store gate exists to prevent.
 
 ### What the set costs
 
@@ -87,18 +55,6 @@ Measured, not estimated, from `tools/list` on this revision:
 | `cose_sign` | 1,099 |
 | `cose_verify` | 1,138 |
 | **Whole `tools/list` result** | **6,357** |
-
-At a rule-of-thumb four bytes per token — stated rather than implied, since there is no tokenizer
-in this repository and the real figure depends on the client's model — that is roughly **1,600
-tokens** of fixed per-request overhead, about 320 per tool. A unit test
-(`tools.rs::the_schema_set_stays_within_its_budget`) pins the serialised size under 6,500 bytes so
-that growth is a decision rather than a drift; the set above is 143 bytes inside that, so the next
-description that grows will have to argue for the budget as well.
-
-That is more than double the 700 tokens this crate was planned at, and the difference is all
-description text: each tool says what it is *for* and what it refuses to do, because a tool
-chosen wrongly costs more than its schema. For scale, one unbounded decode of
-`large_uint_array.cbor` costs sixty times the whole tool set.
 
 ## Key stores
 
@@ -143,8 +99,8 @@ through a shell has one thing to parse. `--force` is needed to replace an existi
 the key that is there now cannot be reconstructed afterwards. `--agent-keys` works before or after
 the subcommand.
 
-These act on the agent's store and no other. There is no `--store user`: `key list --store user`
-would answer exactly the question the gate refuses to answer — which of your aliases exist — and
+These act on the agent's store only. There is no `--store user`: `key list --store user`
+would answer the question the gate refuses to answer — which of your aliases exist — and
 one rule with no exceptions is easier to rely on than one rule with a carve-out. For the same
 reason `key import --key <FILE>` refuses a file inside your key store, since `<store>/<alias>.cbor`
 is a guessable name and a file copy would otherwise make the allowlist irrelevant.
@@ -153,12 +109,12 @@ The policy is fixed at launch, in your MCP client's configuration, because **an 
 prompt its operator**. There are exactly two gates available — this one, and your client's own
 per-call permission prompt.
 
-### The honest limit
+### Security Note
 
 **If the agent also has shell or file access, your key store is already readable** at
 `<config>/tps-cbor/keys/*.cbor`, and this gate does not change that. What it does is prevent
 *accidental* disclosure into a transcript and make the boundary explicit and auditable. It is a
-true boundary only under sandboxing. Overselling it would be worse than not having it.
+true boundary only under sandboxing.
 
 What the gate does enforce unconditionally: `--agent-keys` pointing at your own key store is
 refused at startup, since the gate is void if the agent's freely writable store is that same
@@ -191,7 +147,7 @@ the client abandons the server. The banner is printed because a server started b
 of sight, from a configuration file edited weeks ago is otherwise running a policy nobody can
 read back.
 
-Registering it with a client:
+Registering it with a client (Claude Code, in this case):
 
 ```bash
 claude mcp add cbor -- /abs/path/to/target/debug/cbor-mcp --agent-keys /home/you/.config/tps-cbor/agent-keys
@@ -273,10 +229,10 @@ for messages that were genuinely malformed.
 
 ## Status
 
-Complete, and registered with Claude Code. In place: the transport, the launch-time policy, all
+Complete, and extensively tested with Claude Code. In place: the transport, the launch-time policy, all
 five tools, the key store gate with its own test matrix, and `cbor-mcp key generate|list|import` —
 so an allowlisted alias is usable, every other one stays invisible, and the agent can mint its own
-keys without one being handed to it. See `PLAN.md` for the step-by-step record.
+keys without one being handed to it.
 
 The end-to-end pass, run against the registered command line:
 
@@ -290,9 +246,7 @@ Two limits worth knowing before relying on an answer:
 
 - **`cddl_check`'s verdict is as strong as the engine behind it.** `tps_cddl`'s CBOR matcher reads
   group choices with backtracking but map entries and occurrences greedily and committed, which is
-  not the RFC 8610 reading. `CBOR_CHECK_DEFECTS.md` lists no open divergence — all twelve it has
-  recorded are fixed — so what is left is the one-pass policy itself, on the two points where
-  RFC 8610 is silent. Every reply carries a `semantics` block saying so; `semantics: "full"` gives
+  not the RFC 8610 reading. Every reply carries a `semantics` block saying so; `semantics: "full"` gives
   the readings, effects and references, and it is static, so once per investigation is enough.
 - **A file path argument reads whatever the server process can read**, except inside the user key
   store, which `source.rs` refuses by path as well as by alias. This is not a sandbox.

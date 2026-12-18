@@ -7,7 +7,7 @@ This repository is a Cargo workspace containing reference implementations of
 together with a set of libraries and command-line tools for working with the IETF CBOR
 ecosystem that those specifications are built on.
 
-Two things live here:
+Two different things sharing code live in this repository:
 
 - **The TPS Client API** — a reference implementation of the GlobalPlatform TPS Client API
   (`specifications/GPP_TPS_Client_API_Spec_v1.0_PublicRelease_signed.pdf`), with a sample
@@ -15,7 +15,9 @@ Two things live here:
 - **A CBOR/COSE/CDDL toolchain** — encoders, decoders, validators, tree-sitter grammars and
   CLI/TUI/GUI tools used to author and inspect the artifacts the TPS services exchange.
 
-The Client API is implemented as a library which can be linked with anything that exposes a
+### TPS Client API
+
+The TPS Client API is implemented as a library which can be linked with anything that exposes a
 C language FFI (which means virtually anything). It also provides a Rust API to simplify
 integration with applications written in Rust.
 
@@ -26,37 +28,36 @@ The TPS APIs make heavy use of [CBOR](https://www.rfc-editor.org/info/rfc8949) a
 technologies such as [COSE](https://www.rfc-editor.org/info/rfc9052) and
 [CDDL](https://www.rfc-editor.org/info/rfc8610), which are standardized by the IETF.
 
-### `no_std` and embedded support
+#### `no_std` and embedded support
 
 The crates that make up a shipped TPS Client API implementation are `no_std` by default, with
 an opt-in `std` feature used for host-side testing and tooling. Platform-specific code is
 featurized rather than assumed, so the same sources build for a host and for bare metal.
 
-The developer tools in this workspace (`cose-tool`, `edn-tool`, `cbor-tui`, `cbor-mcp`,
-`ts-highlight`, `cddl`, `cbor-ide` and the tree-sitter grammars) are `std`-only by design — they are not intended
-to be deployed to a constrained target.
+#### TockOS support for TPS Client API
 
 `tock/` contains a bare-metal validation of the Client API on [TockOS](https://tockos.org),
 running the client and the ROT13 service as two separate Tock processes over Tock IPC, against
 unmodified `tps_client_api`, `tps_connector` and `rot13_service` crates. It targets the
 Raspberry Pi Pico (Arm Cortex-M0+) and the OpenTitan/Ibex `earlgrey-cw310` board (RISC-V, run
-under QEMU). It is a **separate, isolated Cargo workspace** and is deliberately not built by
+under QEMU). It is a **separate, isolated Cargo workspace** and is not built by
 the root `cargo build --workspace`. See `tock/README.md`.
+
+### Developer toolchain
+
+The developer tools in this workspace (`cose-tool`, `edn-tool`, `cbor-tui`, `cbor-mcp`,
+`ts-highlight`, `cddl`, `cbor-ide` and the tree-sitter grammars) are `std`-only by design — they are not intended
+to be deployed to a constrained target.
 
 ## Project status
 
-Current version: **0.10.0**. All crates are Rust **edition 2024**.
+Current version: **0.10.2**. All crates are Rust **edition 2024**.
 
-The TPS Client API implementation is complete through Phase 6 of
-`specifications/TPS_CLIENT_API_PLAN.md`, which is the living plan and decision record for this
-work — including spec errata found during implementation and the rationale for each design
-ruling. The automated bare-metal round-trip test passes on Ibex/QEMU; Pico build, package and
+The automated bare-metal round-trip test passes on Ibex/QEMU; Pico build, package and
 flash tooling is complete, with on-hardware observation documented as a manual step.
 
-`CODE_REVIEW_CAMPAIGN.md` tracks the multi-stage spec-compliance and code review of the core
-crates.
-
-On the toolchain side, `tps_cbor_ide` is available. The only platforms the IDE has been exercised on are Linux/X11 and Windows 11. The application runs on MacOS, but has
+On the toolchain side, `tps_cbor_ide` is now available. The only platforms the IDE has
+been exercised on are Linux/X11 and Windows 11. The application runs on MacOS, but has
 known visual and functional glitches.
 
 ## Crates
@@ -101,12 +102,12 @@ known visual and functional glitches.
   and COSE sign/encrypt.
 - `tps_cbor_mcp` provides `cbor-mcp`, a [Model Context Protocol](https://modelcontextprotocol.io)
   server exposing bounded CBOR inspection, pinpointed CDDL checking, IETF corpus search and
-  COSE sign/verify by key alias, so that a coding agent gets byte offsets rather than prose.
+  COSE sign/verify by key alias, so that a coding agent gets byte offsets rather than prose,
+  significantly reducing the context and time required to evaluate CDDL schema.
 - `tps_cbor_ide` provides `cbor-ide`, a native [GPUI Kit](https://crates.io/crates/gpui-kit)
-  workbench for the same artifacts, with no webview and no Node toolchain. It is a **separate,
-  isolated Cargo workspace** — one version of the `tree-sitter` crate per Cargo resolution is the
-  reason — so the root `cargo build --workspace` does not include it. See
-  `tps_cbor_ide/README.md`.
+  workbench for the same artifacts. It is a **separate, isolated Cargo workspace** — one 
+  version of the `tree-sitter` crate per Cargo resolution is the reason — so the root
+  `cargo build --workspace` does not include it. See `tps_cbor_ide/README.md`.
 - `tps_cbor_core` is the domain layer `cbor-ide` and `cbor-tui` share: the document model,
   conversion, span mapping, CDDL validation and tracing, COSE and the on-disk key store. It
   exists so each of those algorithms has one tested implementation rather than one per front end.
@@ -128,40 +129,31 @@ known visual and functional glitches.
 
 ## License
 
-All parts of this project are MIT licensed. See `LICENSE` for the full text. Every crate
-declares `license = "MIT"`, and every source file authored for this project carries the header:
-
-```
-Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries
-SPDX-License-Identifier: MIT
-```
-
-(EDN files use "and its subsidiaries" without the slash, because RFC 8610 Appendix G.6 delimits
-an EDN comment with a pair of `/` and a slash inside one would terminate it early.)
+All parts of this project are MIT licensed. See `LICENSE` for the full text. 
 
 Third-party content is covered by its own upstream licenses and retains its own copyright
 notices: code vendored under `tock/third_party/` (the Tock kernel, `libtock-rs` and `elf2tab`,
 included as git submodules), the tree-sitter runtime headers under
-`tree-sitter-{cddl,edn}/src/tree_sitter/`, the IETF RFC and draft texts under `specifications/`,
-`tps_cose/`, `tps_cddl/` and `tps_minicbor/`, the COSE test vectors in
-`tps_cose/tests/Examples/`, and GlobalPlatform normative material.
+`tree-sitter-{cddl,edn}/src/tree_sitter/`.
 
 
 ## Building
 
-The workspace is built with Cargo. The `CMakeLists.txt` files are a legacy path retained only
-for building the C example (see below); they are not required to build the Rust crates.
+The workspace is built with Cargo.
+
+> Note: The `CMakeLists.txt` files are a legacy path retained only for building the C example
+> (see below); they are not required to build the Rust crates.
 
 ### Build dependencies
 
-- **Rust toolchain 1.85 or later.** All crates are edition 2024, which 1.85 is the first release
-  to support. There is no root `rust-toolchain.toml`, so your default toolchain is used.
+- **Rust toolchain 1.85 or later.** All crates are edition 2024. There is no root `rust-toolchain.toml`,
+  so your default toolchain is used.
 - **[cbindgen](https://github.com/eqrion/cbindgen) on `PATH`.** `tps_client_c/build.rs` invokes
   the `cbindgen` binary to regenerate `tpsc_client_api.h` and fails the build if it is absent.
   Install with `cargo install --force cbindgen`.
 - **A C compiler**, needed to build the `tree-sitter-cddl` and `tree-sitter-edn` grammars.
 
-Only if you want to build `tps_cbor_ide`:
+If you want to build `tps_cbor_ide`:
 
 - **A window system and a GPU.** On Linux under X11, including WSL2, `libxkbcommon-x11-dev` must
   be installed and the binary run with `WAYLAND_DISPLAY` unset.
@@ -190,7 +182,7 @@ CFLAGS=-fno-lto CXXFLAGS=-fno-lto cargo build --manifest-path tps_cbor_ide/Cargo
 cargo test --manifest-path tps_cbor_ide/Cargo.toml
 ```
 
-The `std` feature is what makes the crates testable on a host; it pulls in, among other things,
+The `std` feature makes crates testable on a host; it pulls in, among other things,
 the `critical-section` implementation that `tps_client_api`'s global service store needs at link
 time. A real `no_std` consumer registers its own via `critical_section::set_impl!` — see the
 comments in `tps_client_api/Cargo.toml` and `tock/tock_rot13_client` for a worked example.
@@ -280,18 +272,6 @@ a1, 1, 70, 47, 75, 76, 66, 74,
 62, 72, 66, 67, 62, 72, 79, 72,
 69, 72, 61,
 ```
-
-### Legacy CMake build of the C example
-
-An older CMake-driven build of the C example is still present
-(`CMakeLists.txt`, `tps_client_c/CMakeLists.txt`, `rot13_connector/CMakeLists.txt`,
-`rot13_service/CMakeLists.txt`, `tps_client_c/c_example/CMakeLists.txt`). It needs CMake 3.20 or
-later plus [CMakeRust](https://github.com/Devolutions/CMakeRust), whose `cmake` directory must be
-copied into a `cmake_rust/` directory at the top of this repository — that directory is not
-checked in, and this path is not covered by CI. Prefer the Cargo instructions above.
-
-Credit to the team at [Devolutions](https://devolutions.net) for CMakeRust, which is dual
-MIT/Apache-2.0 licensed.
 
 ### Bare-metal (TockOS) builds
 

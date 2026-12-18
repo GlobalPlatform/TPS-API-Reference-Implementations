@@ -66,7 +66,8 @@ require complete reordering.
 Enabling the feature does not by itself change what an encoder does: the sorting belongs to the
 *encoder*, not to the crate. An encoder built with `new` stays in insertion order even with the
 feature compiled in, and one built with `new_deterministic` sorts. The two examples below are the
-same map through each, and the difference in the asserted bytes is the whole of the feature.
+same map through each, and the difference in the asserted bytes demonstrates the feature in
+operation.
 
 ```rust
 use tps_minicbor::Encoder;
@@ -108,7 +109,8 @@ assert_eq!(
 
 When `float` is enabled, CBOR support for encoding and decoding `f64`, `f32` and `f16`
 types is present. These do not depend on the allocator, so are suitable for `no_std`
-targets, but there will be additional code, which may be an issue.
+targets, but there will be additional code generated, which is why the feature is
+optional.
 
 Where a value is `NaN`, the encoding is always equivalent to `f16::NAN`, which
 corresponds to an encoded value of `0x7e00`. This value was selected as the shortest
@@ -247,22 +249,15 @@ guarantees are made:
     between Rust implementations on platforms known to behave identically.
 - Floating point values which have accurate integer representations are encoded as
   floats. In other words, float and integer values are kept entirely separate and
-  there is no _unified_ numeric stack. This behaviour is most compatible with the
-  expectations of constrained embedded targets which generally separate integer and
-  float types.
+  there is no _unified_ numeric stack. This behaviour is compatible with the
+  expectations of targets which provide separate integer and float types.
   - This behaviour is not compatible with dCBOR.
 
 When compiled with `std` support, the following additional interoperability guarantees
 are made:
 
 - Diagnostic output can be written to a `std::io::Write` sink as well as a `core::fmt::Write`
-  one. That is the whole of what this feature adds.
-- `std::error::Error` for [`EncodeError`] and [`DecodeError`] is **not** one of them — it used to
-  be listed here, and the listing was wrong. Both types derive `thiserror::Error`, which with
-  `default-features = false` generates a `core::error::Error` impl that is present with no
-  features enabled at all. `std::error::Error` is that same trait re-exported, so a `std` caller
-  already has it. Integer, text string and byte string map keys are likewise supported without
-  this feature; see [Interoperability](#interoperability) above.
+  one.
 
 When compiled with `deterministic_encoding` support, the following additional
 interoperability guarantees are made:

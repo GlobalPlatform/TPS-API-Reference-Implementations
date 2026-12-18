@@ -28,11 +28,11 @@ support for the RFC 9165 and RFC 9682 extensions and the CDDL modules draft
     `--json` flags are accepted globally across subcommands. `--include-path`
     and `--json` act everywhere they are meaningful; the three extension flags
     reach the validator and nothing else — see "What the extension flags
-    actually do" below.
+    do" below.
 - Library
   - A complete parser for RFC 8610 CDDL, including generics. The grammar
     accepts the RFC 9165 and RFC 9682 extensions unconditionally; what the
-    extensions gate is whether the validator *warns*, and that is a run-time
+    extensions gate is whether the validator *warns*, which is a run-time
     `Config` (`Config::strict()` / `Config::all()`, or the fields set
     individually), not a compile-time choice.
   - An Abstract Syntax Tree type definition representing the output from
@@ -61,8 +61,7 @@ is a separate matter: `a = 1 .plus 2` checked against CBOR `3` reports a
 mismatch against the left operand under both invocations.
 
 The `rfc9165`, `rfc9682` and `all_extensions` entries in `Cargo.toml` are
-declared but referenced by no `cfg` in the crate; they are from the Phase 1
-scaffold, before the gating became a run-time `Config`. `modules` is the one
+declared but referenced by no `cfg` in the crate. `modules` is the one
 feature here that is really conditional compilation.
 
 ## Machine-readable output
@@ -87,12 +86,6 @@ one part of a failure a caller cannot work out for itself. It also reports a
 `semantics` block describing what this engine means by "matches": RFC 8610
 does not settle how a matcher resolves a group choice, assigns map entries or
 settles an occurrence count, and this engine commits to one reading of each.
-Its `divergences` array is the set of known departures from the specification,
-and is now **empty** — all twelve defects recorded in `CBOR_CHECK_DEFECTS.md`
-are fixed. It is reported as an empty array rather than omitted, because "no
-known divergences" and "this engine does not say" are different claims, and
-because it is a statement about the defects found rather than a proof. A
-verdict without that reading attached invites more trust than it has earned.
 `check-json` reports `semantics: null`, because it is a different matcher and
 its reading of the same undetermined questions has not been established.
 

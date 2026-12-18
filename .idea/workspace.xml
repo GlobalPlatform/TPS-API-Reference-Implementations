@@ -62,11 +62,14 @@
     </cargoProject>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output.">
+    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="MCP Server.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cbor_mcp/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_mcp/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cddl/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_minicbor/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_minicbor/README.md" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -114,6 +117,8 @@
   "keyToString": {
     "ASKED_SHARE_PROJECT_CONFIGURATION_FILES": "true",
     "Cargo.Test TPS-API-Reference-Implementations.executor": "Run",
+    "Cargo.build.executor": "Run",
+    "Cargo.test.executor": "Run",
     "ModuleVcsDetector.initialDetectionPerformed": "true",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.git.unshallow": "true",
@@ -136,7 +141,13 @@
     "vue.rearranger.settings.migration": "true"
   }
 }]]></component>
-  <component name="RunManager" selected="Cargo.Test TPS-API-Reference-Implementations">
+  <component name="RunAnythingCache">
+    <option name="myCommands">
+      <command value="cargo build" />
+      <command value="cargo test" />
+    </option>
+  </component>
+  <component name="RunManager" selected="Cargo.test">
     <configuration name="Run astdump" type="CargoCommandRunConfiguration" factoryName="Cargo Command">
       <option name="command" value="run --package tps_cddl --bin astdump" />
       <option name="workingDirectory" value="file://$PROJECT_DIR$" />
@@ -172,6 +183,48 @@
         <option name="CARGO.BUILD_TASK_PROVIDER" enabled="true" />
       </method>
     </configuration>
+    <configuration name="build" type="CargoCommandRunConfiguration" factoryName="Cargo Command" temporary="true">
+      <option name="buildProfileId" value="dev" />
+      <option name="command" value="build" />
+      <option name="workingDirectory" value="file://$PROJECT_DIR$" />
+      <envs />
+      <option name="emulateTerminal" value="true" />
+      <option name="channel" value="DEFAULT" />
+      <option name="requiredFeatures" value="true" />
+      <option name="allFeatures" value="false" />
+      <option name="withSudo" value="false" />
+      <option name="buildTarget" value="REMOTE" />
+      <option name="backtrace" value="SHORT" />
+      <option name="isRedirectInput" value="false" />
+      <option name="redirectInputPath" value="" />
+      <method v="2">
+        <option name="CARGO.BUILD_TASK_PROVIDER" enabled="true" />
+      </method>
+    </configuration>
+    <configuration name="test" type="CargoCommandRunConfiguration" factoryName="Cargo Command" temporary="true">
+      <option name="buildProfileId" value="test" />
+      <option name="command" value="test" />
+      <option name="workingDirectory" value="file://$PROJECT_DIR$" />
+      <envs />
+      <option name="emulateTerminal" value="true" />
+      <option name="channel" value="DEFAULT" />
+      <option name="requiredFeatures" value="true" />
+      <option name="allFeatures" value="false" />
+      <option name="withSudo" value="false" />
+      <option name="buildTarget" value="REMOTE" />
+      <option name="backtrace" value="SHORT" />
+      <option name="isRedirectInput" value="false" />
+      <option name="redirectInputPath" value="" />
+      <method v="2">
+        <option name="CARGO.BUILD_TASK_PROVIDER" enabled="true" />
+      </method>
+    </configuration>
+    <recent_temporary>
+      <list>
+        <item itemvalue="Cargo.test" />
+        <item itemvalue="Cargo.build" />
+      </list>
+    </recent_temporary>
   </component>
   <component name="RustProjectSettings">
     <option name="toolchainHomeDirectory" value="$USER_HOME$/.cargo/bin" />
@@ -189,7 +242,7 @@
       <workItem from="1793037971812" duration="323000" />
       <workItem from="1793873885380" duration="1160000" />
       <workItem from="1797598189492" duration="663000" />
-      <workItem from="1797603200633" duration="7404000" />
+      <workItem from="1797603200633" duration="10393000" />
     </task>
     <task id="LOCAL-00001" summary="Update tps_client_common and tps_error to version 0.10&#10;- Prelude to extensive (breaking) changes.&#10;- Updated dependencies and to Rust 2024.&#10;- Added README.md for tps_client_common&#10;- Added test cases&#10;- Added safety invariants to tps_client_common documentation.&#10;- Code review and tests generated with AI assistance.">
       <option name="closed" value="true" />
@@ -359,7 +412,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797618539146</updated>
     </task>
-    <option name="localTasksCounter" value="22" />
+    <task id="LOCAL-00022" summary="MCP Server.">
+      <option name="closed" value="true" />
+      <created>1797618737448</created>
+      <option name="number" value="00022" />
+      <option name="presentableId" value="LOCAL-00022" />
+      <option name="project" value="LOCAL" />
+      <updated>1797618737448</updated>
+    </task>
+    <option name="localTasksCounter" value="23" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -412,6 +473,7 @@
     <MESSAGE value="Version bump and docs improved." />
     <MESSAGE value="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support." />
     <MESSAGE value="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output." />
-    <option name="LAST_COMMIT_MESSAGE" value="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output." />
+    <MESSAGE value="MCP Server." />
+    <option name="LAST_COMMIT_MESSAGE" value="MCP Server." />
   </component>
 </project>

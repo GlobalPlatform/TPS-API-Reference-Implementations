@@ -111,25 +111,6 @@ The key store holds private key material in plain CBOR files with no passphrase 
 at rest. It is intended for development keys and published test vectors; do not put a key you
 care about in it.
 
-## Implementation notes
-
-`PLAN.md` records the four phases the crate was built in (app shell and viewer, CDDL editor,
-COSE plus key store, cross-workflow artifact movement) and what was deliberately left out. It
-predates `tps_cbor_core` and does not describe the migration onto it.
-
-**Partly migrated onto `tps_cbor_core`.** CDDL validation and tracing, the COSE operations, the
-diagnostics type and the key store all come from there now, so they are the same tested code the
-IDE runs. What has *not* moved: CBOR ↔ EDN conversion, which calls `tps_minicbor` directly rather
-than `tps_cbor_core::convert`; `src/artifact.rs`, which is this crate's own document model rather
-than `tps_cbor_core::doc`; and `src/highlight/`, whose capture-name to style table remains a
-deliberate copy of `tps_ts_highlight_tool`'s ANSI equivalent rather than a use of
-`tps_cbor_core::highlight`. `../tps_cbor_core/README.md` lists the same split from the other side.
-
-`src/cose_ops.rs` is gone: it held `tps_cose_tool`'s exact builder call sequences, buffer-sizing
-margins and nonce handling adapted to in-memory buffers, and that code is now
-`tps_cbor_core::cose::ops`, shared rather than copied. This section described it as a deliberate
-duplication until the file had already stopped existing.
-
 ## License
 
 `tps_cbor_tui` is MIT licensed.
