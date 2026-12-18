@@ -4,8 +4,10 @@
 
 Requires the classic `nvim-treesitter` plugin (nvim-treesitter/nvim-treesitter).
 
-1. Edit `editors/nvim/edn.lua`'s `GRAMMAR_DIR` to point at your checkout of
-   this repository.
+1. Edit `editors/nvim/edn.lua`'s `GRAMMAR_DIR` to point at **this crate's
+   directory** — `<checkout>/tree-sitter-edn`, not the repository root.
+   nvim-treesitter passes it as `install_info.url` and expects to find
+   `src/parser.c` directly beneath it.
 2. Source it from your `init.lua`, e.g. `dofile("<path>/editors/nvim/edn.lua")`.
 3. Run `:TSInstall edn` once to compile the parser.
 4. Copy (or symlink) `queries/highlights.scm` to
