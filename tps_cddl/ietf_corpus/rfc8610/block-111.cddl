@@ -1,0 +1,4 @@
+reputation-object = {
+  application: text
+  reputons: [* reputon]
+}

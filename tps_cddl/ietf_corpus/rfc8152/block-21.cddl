@@ -1,0 +1,4 @@
+COSE_Encrypt0 = [
+    Headers,
+    ciphertext : bstr / nil,
+]

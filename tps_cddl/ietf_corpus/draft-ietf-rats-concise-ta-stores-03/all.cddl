@@ -1,0 +1,97 @@
+
+concise-ta-stores = [+ concise-ta-store]
+
+
+$concise-tag-type-choice /= #6.TBD(bytes .cbor concise-ta-stores)
+
+
+concise-ta-store-map = {
+ ? tastore.language => language-type
+ ? tastore.store-identity => tag-identity-map
+ tastore.environments => environment-group-list
+ ? tastore.purposes => [+ $$tas-list-purpose]
+ ? tastore.perm_claims => [+ $$claims-set-claims]
+ ? tastore.excl_claims => [+ $$claims-set-claims]
+ tastore.keys => cas-and-tas-map
+}
+
+; concise-ta-store-map indices
+tastore.language = 0
+tastore.store-identity = 1
+tastore.environment = 2
+tastore.purpose = 3
+tastore.perm_claims = 4
+tastore.excl_claims = 5
+tastore.keys = 6
+
+
+trust-anchor = [
+  format => $pkix-ta-type
+  data => bstr
+]
+
+cas-and-tas-map = {
+ tastore.tas => [ + trust-anchor ]
+ ? tastore.cas => [ + pkix-cert-data ]
+}
+
+; cas-and-tas-map indices
+tastore.tas = 0
+tastore.cas = 1
+
+; format values
+$pkix-ta-type /= tastore.pkix-cert-type
+$pkix-ta-type /= tastore.pkix-tainfo-type
+$pkix-ta-type /= tastore.pkix-spki-type
+
+tastore.pkix-cert-type = 0
+tastore.pkix-tainfo-type = 1
+tastore.pkix-spki-type = 2
+
+; certificate type
+pkix-cert-data = bstr
+
+
+environment-group-list = [* environment-group-list-map]
+
+environment-group-list-map = {
+  ? tastore.environment_map => environment-map,
+  ? tastore.concise_swid_tag => abbreviated-swid-tag,
+  ? tastore.named_ta_store => named-ta-store,
+}
+
+; environment-group-list-map indices
+tastore.environment_map = 0
+tastore.abbreviated_swid_tag = 1
+tastore.named_ta_store = 2
+
+
+abbreviated-swid-tag-map = {
+  ? tag-id => text / bstr .size 16,
+  ? tag-version => integer,
+  ? corpus => bool,
+  ? patch => bool,
+  ? supplemental => bool,
+  ? software-name => text,
+  ? software-version => text,
+  ? version-scheme => $version-scheme,
+  ? media => text,
+  ? software-meta => one-or-more<software-meta-entry>,
+  entity => one-or-more<entity-entry>,
+  ? link => one-or-more<link-entry>,
+  ? payload-or-evidence,
+  * $$coswid-extension,
+  global-attributes,
+}
+
+
+named-ta-store = tstr
+
+
+$$tas-list-purpose /= "cots"
+$$tas-list-purpose /= "corim"
+$$tas-list-purpose /= "coswid"
+$$tas-list-purpose /= "eat"
+$$tas-list-purpose /= "key-attestation"
+$$tas-list-purpose /= "certificate"
+$$tas-list-purpose /= "dloa"

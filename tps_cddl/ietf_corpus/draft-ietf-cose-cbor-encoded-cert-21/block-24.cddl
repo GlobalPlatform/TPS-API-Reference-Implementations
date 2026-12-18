@@ -1,0 +1,20 @@
+
+C509CertificationRequest = [
+   TBSCertificationRequest,
+   subjectSignatureValue: any,
+]
+
+; The elements of the following group are used in a CBOR Sequence:
+TBSCertificationRequest = (
+   c509CertificationRequestType: int,
+   subjectSignatureAlgorithm: AlgorithmIdentifier,
+   subject: Name,
+   subjectPublicKeyAlgorithm: AlgorithmIdentifier,
+   subjectPublicKey: Defined,
+   attributes: CRAttributes,
+)
+
+CRAttributes = [ * CRAttribute ]
+
+CRAttribute = (( attributeType: int, attributeValue: Defined ) //
+               ( attributeType: ~oid, attributeValue: bytes ))

@@ -1,0 +1,15 @@
+
+$$Claims-Set-Claims //= (
+    measurements-label => measurements-type
+)
+
+measurements-type = [+ measurements-format]
+
+measurements-format = [
+    content-type:   coap-content-format,
+    content-format: JC< $measurements-body-json,
+                        $measurements-body-cbor >
+]
+
+$measurements-body-cbor /= bytes .cbor untagged-coswid
+$measurements-body-json /= base64-url-text

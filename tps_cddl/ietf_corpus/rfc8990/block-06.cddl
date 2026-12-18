@@ -1,0 +1,2 @@
+
+end-message = [M_END, session-id, accept-option / decline-option]

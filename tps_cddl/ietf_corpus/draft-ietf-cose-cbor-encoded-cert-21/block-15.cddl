@@ -1,0 +1,3 @@
+
+AccessDescription = ( accessMethod: int / ~oid , uri: text )
+AuthorityInfoAccessSyntax = [ + AccessDescription ]

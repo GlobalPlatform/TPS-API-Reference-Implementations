@@ -1,0 +1,6 @@
+
+psa-implementation-id-type = bytes .size 32
+
+psa-implementation-id = (
+    psa-implementation-id-key => psa-implementation-id-type
+)

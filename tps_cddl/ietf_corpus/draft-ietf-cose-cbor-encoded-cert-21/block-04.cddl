@@ -1,0 +1,4 @@
+
+PolicyMappings = [
+  + (issuerDomainPolicy: int/~oid, subjectDomainPolicy: int/~oid)
+]

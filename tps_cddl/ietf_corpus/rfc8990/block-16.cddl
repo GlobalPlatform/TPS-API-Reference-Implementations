@@ -1,0 +1,4 @@
+
+ipv4-locator-option = [O_IPv4_LOCATOR, ipv4-address,
+                       transport-proto, port-number]
+ipv4-address = bytes .size 4

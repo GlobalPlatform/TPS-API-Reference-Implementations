@@ -1,0 +1,7 @@
+
+objective = [objective-name, objective-flags,
+             loop-count, ?objective-value]
+
+objective-name = text
+objective-value = any
+loop-count = 0..255

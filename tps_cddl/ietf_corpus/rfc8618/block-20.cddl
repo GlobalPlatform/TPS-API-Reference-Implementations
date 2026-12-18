@@ -1,0 +1,4 @@
+Timestamp = [
+    timestamp-secs   : uint,      ; POSIX time
+    timestamp-ticks  : uticks,
+]

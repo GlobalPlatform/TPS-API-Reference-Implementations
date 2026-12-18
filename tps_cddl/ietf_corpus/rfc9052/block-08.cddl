@@ -1,0 +1,5 @@
+
+COSE_Signature =  [
+    Headers,
+    signature : bstr
+]

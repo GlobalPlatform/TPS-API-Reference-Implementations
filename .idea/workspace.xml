@@ -59,12 +59,12 @@
     </cargoProject>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="Version bump and docs improved.">
+    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support.">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_edn_tool/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tps_edn_tool/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_edn_tool/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_edn_tool/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_edn_tool/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_edn_tool/src/main.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_ts_highlight_tool/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_ts_highlight_tool/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cddl/src/ast.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/src/ast.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cddl/tests/cli.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/tests/cli.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cddl/tests/rfc_examples.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/tests/rfc_examples.rs" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -187,7 +187,7 @@
       <workItem from="1793037971812" duration="323000" />
       <workItem from="1793873885380" duration="1160000" />
       <workItem from="1797598189492" duration="663000" />
-      <workItem from="1797603200633" duration="5880000" />
+      <workItem from="1797603200633" duration="6752000" />
     </task>
     <task id="LOCAL-00001" summary="Update tps_client_common and tps_error to version 0.10&#10;- Prelude to extensive (breaking) changes.&#10;- Updated dependencies and to Rust 2024.&#10;- Added README.md for tps_client_common&#10;- Added test cases&#10;- Added safety invariants to tps_client_common documentation.&#10;- Code review and tests generated with AI assistance.">
       <option name="closed" value="true" />
@@ -341,7 +341,15 @@
       <option name="project" value="LOCAL" />
       <updated>1797617055794</updated>
     </task>
-    <option name="localTasksCounter" value="20" />
+    <task id="LOCAL-00020" summary="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support.">
+      <option name="closed" value="true" />
+      <created>1797617734248</created>
+      <option name="number" value="00020" />
+      <option name="presentableId" value="LOCAL-00020" />
+      <option name="project" value="LOCAL" />
+      <updated>1797617734248</updated>
+    </task>
+    <option name="localTasksCounter" value="21" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -392,6 +400,7 @@
     <MESSAGE value="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes.&#10;&#10;Signed-off-by: Jeremy O'Donoghue &lt;jodonogh@qti.qualcomm.com&gt;" />
     <MESSAGE value="Tree sitters. Version bump and improve docs." />
     <MESSAGE value="Version bump and docs improved." />
-    <option name="LAST_COMMIT_MESSAGE" value="Version bump and docs improved." />
+    <MESSAGE value="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support." />
+    <option name="LAST_COMMIT_MESSAGE" value="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support." />
   </component>
 </project>

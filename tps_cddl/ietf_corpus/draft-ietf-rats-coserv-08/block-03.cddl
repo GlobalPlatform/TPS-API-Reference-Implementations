@@ -1,0 +1,31 @@
+
+;# import comid-autogen
+
+environment-selector-map = { selector }
+
+stateful-class = [
+  class: comid.class-map
+  ? measurements: [ + comid.measurement-map ]
+]
+
+selector //= ( &(class: 0) => [
+  + stateful-class
+] )
+
+stateful-instance = [
+  instance: comid.$instance-id-type-choice
+  ? measurements: [ + comid.measurement-map ]
+]
+
+selector //= ( &(instance: 1) => [
+  + stateful-instance
+] )
+
+stateful-group = [
+  group: comid.$group-id-type-choice
+  ? measurements: [ + comid.measurement-map ]
+]
+
+selector //= ( &(group: 2) => [
+  + stateful-group
+] )

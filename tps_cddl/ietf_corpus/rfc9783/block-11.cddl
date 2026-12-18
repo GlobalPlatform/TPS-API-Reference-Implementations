@@ -1,0 +1,6 @@
+
+psa-profile-type = "tag:psacertified.org,2023:psa#tfm"
+
+psa-profile = (
+    profile-label => psa-profile-type
+)

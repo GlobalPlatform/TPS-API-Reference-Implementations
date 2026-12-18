@@ -1,0 +1,18 @@
+DNSFlagValues = &(
+    query-cd   : 0,
+    query-ad   : 1,
+    query-z    : 2,
+    query-ra   : 3,
+    query-rd   : 4,
+    query-tc   : 5,
+    query-aa   : 6,
+    query-do   : 7,
+    response-cd: 8,
+    response-ad: 9,
+    response-z : 10,
+    response-ra: 11,
+    response-rd: 12,
+    response-tc: 13,
+    response-aa: 14,
+)
+DNSFlags = uint .bits DNSFlagValues

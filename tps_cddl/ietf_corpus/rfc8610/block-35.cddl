@@ -1,0 +1,6 @@
+labeled-values = {
+  ? fritz: number,
+  * label => value
+}
+label = text
+value = number

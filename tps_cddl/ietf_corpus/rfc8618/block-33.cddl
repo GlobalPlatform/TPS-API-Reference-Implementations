@@ -1,0 +1,7 @@
+Question = {                      ; Second and subsequent Questions
+    name-index      => uint,      ; Index to a name in the
+                                  ; name-rdata table
+    classtype-index => uint,
+}
+name-index      = 0
+classtype-index = 1

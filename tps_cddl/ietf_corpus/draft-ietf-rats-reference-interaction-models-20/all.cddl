@@ -1,0 +1,22 @@
+
+charra-bodies = charra-attestation-request / charra-attestation-response
+
+charra-attestation-request = [
+    hello: bool,    ; if true, the TPM 2.0 AK Cert shall be conveyed
+    key-id: bytes,  ; the key ID to use for signing
+    nonce: bytes,   ; a (random) nonce, providing freshness and/or recentness
+    pcr-selections: [ * pcr-selection ]
+]
+
+pcr-selection = [
+    tcg-hash-alg-id: uint .size 2,  ; TPM2_ALG_ID
+    pcrs: [
+        pcr: uint .size 2
+    ]
+]
+
+charra-attestation-response = [
+    attestation-data: bytes,  ; TPMS_ATTEST.quoted
+    tpm2-signature: bytes,
+    ? ak-cert: bytes,         ; TPM2 attestation key certificate (AK Cert)
+]

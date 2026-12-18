@@ -1,0 +1,8 @@
+
+protected-header-map = {
+  &(alg: 1) => int
+  &(vds: 395) => TBD_1
+  * cose-label => cose-value
+}
+
+TBD_1 = 2 ; Requested assignment for CCF_LEDGER_SHA256

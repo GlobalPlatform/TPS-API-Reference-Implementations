@@ -1,0 +1,10 @@
+
+json-collection = {
+  ? "__cmwc_t": ~uri / oid
+  + &(label: text) => json-cmw
+}
+
+cbor-collection = {
+  ? "__cmwc_t": ~uri / oid
+  + &(label: (int / text)) => cbor-cmw
+}

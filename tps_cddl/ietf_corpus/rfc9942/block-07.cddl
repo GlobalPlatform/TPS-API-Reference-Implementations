@@ -1,0 +1,11 @@
+
+consistency-proofs = [ + consistency-proof ]
+
+verifiable-proofs = {
+  &(consistency-proof: -2) => consistency-proofs
+}
+
+unprotected-header-map = {
+  &(vdp: 396) => verifiable-proofs
+  * cose-label => cose-value
+}

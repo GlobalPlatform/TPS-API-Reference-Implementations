@@ -1,0 +1,5 @@
+
+Detached-Submodule-Digest = [
+   hash-algorithm : text / int,
+   digest         : binary-data
+]

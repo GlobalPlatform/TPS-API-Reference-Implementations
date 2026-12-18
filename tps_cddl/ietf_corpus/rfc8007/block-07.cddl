@@ -1,0 +1,8 @@
+Error-Description = { ; see Section 5.2.6
+  error: Error-Code
+  ? metadata.urls: [* URI]
+  ? content.urls: [* URI]
+  ? metadata.patterns: [* Pattern-Match]
+  ? content.patterns: [* Pattern-Match]
+  ? description: tstr
+}

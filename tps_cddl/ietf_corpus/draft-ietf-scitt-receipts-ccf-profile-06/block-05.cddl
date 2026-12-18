@@ -1,0 +1,18 @@
+
+inclusion-proof = ccf-inclusion-proof
+inclusion-proofs = [ + inclusion-proof ]
+
+consistency-proof = ccf-consistency-proof
+consistency-proofs = [ + consistency-proof ]
+
+verifiable-proofs = {
+  &(inclusion-proof: -1) => inclusion-proofs
+  ? &(consistency-proof: -2) => consistency-proofs
+  //
+  &(consistency-proof: -2) => consistency-proofs
+}
+
+unprotected-header-map = {
+  &(vdp: 396) => verifiable-proofs
+  * cose-label => cose-value
+}

@@ -1,0 +1,4 @@
+Geography = [
+  city           : tstr,
+  gpsCoordinates : GpsCoordinates,
+]

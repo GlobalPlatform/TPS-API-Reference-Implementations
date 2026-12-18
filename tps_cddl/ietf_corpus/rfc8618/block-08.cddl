@@ -1,0 +1,22 @@
+QueryResponseHintValues = &(
+    time-offset                  : 0,
+    client-address-index         : 1,
+    client-port                  : 2,
+    transaction-id               : 3,
+    qr-signature-index           : 4,
+    client-hoplimit              : 5,
+    response-delay               : 6,
+    query-name-index             : 7,
+    query-size                   : 8,
+    response-size                : 9,
+    response-processing-data     : 10,
+    query-question-sections      : 11,    ; Second & subsequent
+                                          ; Questions
+    query-answer-sections        : 12,
+    query-authority-sections     : 13,
+    query-additional-sections    : 14,
+    response-answer-sections     : 15,
+    response-authority-sections  : 16,
+    response-additional-sections : 17,
+)
+QueryResponseHints = uint .bits QueryResponseHintValues

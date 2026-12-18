@@ -1,0 +1,2 @@
+Trigger-Status = "pending" / "active" / "complete" / "processed"
+   / "failed" / "cancelling" / "cancelled" ; see Section 5.2.3

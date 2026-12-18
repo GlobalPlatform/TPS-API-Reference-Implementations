@@ -1,0 +1,3 @@
+
+decline-option = [O_DECLINE, ?reason]
+reason = text  ; optional UTF-8 error message

@@ -1,0 +1,6 @@
+
+protected-header-map = {
+  &(alg: 1) => int
+  &(vds: 395) => int
+  * cose-label => cose-value
+}

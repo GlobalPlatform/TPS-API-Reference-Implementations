@@ -1,0 +1,1 @@
+empty_or_serialized_map = bstr .cbor header_map / bstr .size 0

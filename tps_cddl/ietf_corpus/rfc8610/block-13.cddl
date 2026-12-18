@@ -1,0 +1,3 @@
+city = (
+name: tstr, zip-code: uint
+)

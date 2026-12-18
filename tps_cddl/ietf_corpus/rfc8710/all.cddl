@@ -1,0 +1,3 @@
+
+multipart-core = [* multipart-part]
+multipart-part = (type: uint .size 2, part: bytes / null)

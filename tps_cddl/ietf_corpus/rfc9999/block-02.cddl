@@ -1,0 +1,12 @@
+
+json-record = [
+  type: media-type
+  value: base64url-string
+  ? ind: uint .bits cm-type
+]
+
+cbor-record = [
+  type: coap-content-format-type / media-type
+  value: bytes
+  ? ind: uint .bits cm-type
+]

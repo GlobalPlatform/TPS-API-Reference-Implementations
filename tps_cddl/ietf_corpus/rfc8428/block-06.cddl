@@ -1,0 +1,2 @@
+; now define the generic versions
+key-value-pair = ( label => value )

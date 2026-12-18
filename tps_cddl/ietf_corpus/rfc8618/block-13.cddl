@@ -1,0 +1,6 @@
+StorageFlagValues = &(
+    anonymized-data      : 0,
+    sampled-data         : 1,
+    normalized-names     : 2,
+)
+StorageFlags = uint .bits StorageFlagValues

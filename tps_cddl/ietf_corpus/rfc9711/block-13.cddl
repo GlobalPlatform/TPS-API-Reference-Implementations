@@ -1,0 +1,24 @@
+
+$$Claims-Set-Claims //= (location-label => location-type)
+
+location-type = {
+    latitude => number,
+    longitude => number,
+    ? altitude => number,
+    ? accuracy => number,
+    ? altitude-accuracy => number,
+    ? heading => number / null,
+    ? speed => number,
+    ? timestamp => ~time-int,
+    ? age => uint
+}
+
+latitude          = JC< "latitude",          1 >
+longitude         = JC< "longitude",         2 >
+altitude          = JC< "altitude",          3 >
+accuracy          = JC< "accuracy",          4 >
+altitude-accuracy = JC< "altitude-accuracy", 5 >
+heading           = JC< "heading",           6 >
+speed             = JC< "speed",             7 >
+timestamp         = JC< "timestamp",         8 >
+age               = JC< "age",               9 >

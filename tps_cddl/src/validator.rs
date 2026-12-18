@@ -9,6 +9,7 @@
 //! and merged into every document's rule namespace automatically.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 use crate::ast::*;
 use crate::error::{Diagnostic, Level};
@@ -65,6 +66,26 @@ nil = #7.22
 null = nil
 undefined = #7.23
 "#;
+
+/// The standard prelude, parsed once per process.
+///
+/// The prelude is ordinary CDDL, and it is written in terms of major types
+/// (`uint = #0`, `biguint = #6.2(bstr)`, `float16 = #7.25`), so any consumer
+/// that needs to know what a predefined name *means* — rather than merely that
+/// it exists — can read it from here instead of hardcoding a table. The IR's
+/// lowering does exactly that; see [`crate::ir`].
+///
+/// # Panics
+///
+/// Panics if the embedded prelude does not parse, which is a defect in this
+/// crate rather than anything a caller can cause.
+pub(crate) fn prelude_ast() -> &'static Cddl {
+    static CACHE: OnceLock<Cddl> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let pairs = lex(PRELUDE).expect("prelude must parse");
+        build_cddl(pairs).expect("prelude must build")
+    })
+}
 
 use crate::Config;
 
@@ -264,11 +285,9 @@ impl ValidatorCtx {
         });
     }
 
-    /// Parse and register all names from the RFC 8610 standard prelude.
+    /// Register all names from the RFC 8610 standard prelude.
     fn load_prelude(&mut self) {
-        let pairs = lex(PRELUDE).expect("prelude must parse");
-        let prelude_cddl = build_cddl(pairs).expect("prelude must build");
-        for rule in &prelude_cddl.rules {
+        for rule in &prelude_ast().rules {
             self.prelude_names.insert(rule.name.clone());
         }
     }

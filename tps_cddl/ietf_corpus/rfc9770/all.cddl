@@ -1,0 +1,9 @@
+
+ace-trl-error = {
+    0: int,        ; error-id
+  ? 1: uint / null ; cursor
+}
+
+
+token_hash = bytes
+full_set_value = [* token_hash]

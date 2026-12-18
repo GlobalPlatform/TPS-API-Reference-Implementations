@@ -1,0 +1,9 @@
+QueryResponseFlagValues = &(
+    has-query               : 0,
+    has-response            : 1,
+    query-has-opt           : 2,
+    response-has-opt        : 3,
+    query-has-no-question   : 4,
+    response-has-no-question: 5,
+)
+QueryResponseFlags = uint .bits QueryResponseFlagValues

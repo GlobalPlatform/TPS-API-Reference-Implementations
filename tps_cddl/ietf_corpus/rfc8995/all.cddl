@@ -1,0 +1,18 @@
+
+audit-log-response = {
+  "version": uint,
+  "events": [ + event ]
+  "truncation": {
+    ? "nonced duplicates": uint,
+    ? "nonceless duplicates": uint,
+    ? "arbitrary": uint,
+  }
+}
+
+event = {
+  "date": text,
+  "domainID": text,
+  "nonce": text / null,
+  "assertion": "verified" / "logged" / "proximity",
+  ? "truncated": uint,
+}

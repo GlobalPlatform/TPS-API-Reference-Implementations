@@ -1,0 +1,6 @@
+
+psa-instance-id-type = bytes .size 33
+
+psa-instance-id = (
+    ueid-label => psa-instance-id-type
+)

@@ -1,0 +1,304 @@
+
+EAT-CBOR-Token = $CBOR-Tagged-Token / $EAT-CBOR-Untagged-Token
+
+$CBOR-Tagged-Token /= CWT-Tagged-Message
+$CBOR-Tagged-Token /= BUNDLE-Tagged-Message
+
+$EAT-CBOR-Untagged-Token /= CWT-Untagged-Message
+$EAT-CBOR-Untagged-Token /= BUNDLE-Untagged-Message
+
+
+EAT-JSON-Token = $EAT-JSON-Token-Formats
+
+$EAT-JSON-Token-Formats /= JWT-Message
+$EAT-JSON-Token-Formats /= BUNDLE-Untagged-Message
+
+
+$$Claims-Set-Claims //=
+    (nonce-label => nonce-type / [ 2* nonce-type ])
+
+nonce-type = JC< tstr .size (8..88), bstr .size (8..64)>
+
+
+$$Claims-Set-Claims //= (ueid-label => ueid-type)
+
+ueid-type = JC<base64-url-text .size (10..44) , bstr .size (7..33)>
+
+
+$$Claims-Set-Claims //= (sueids-label => sueids-type)
+
+sueids-type = {
+    + tstr => ueid-type
+}
+
+
+$$Claims-Set-Claims //= (
+    hardware-model-label => hardware-model-type
+)
+
+hardware-model-type = JC<base64-url-text .size (4..44),
+                         bytes .size (1..32)>
+
+
+$$Claims-Set-Claims //=  (
+    hardware-version-label => hardware-version-type
+)
+
+hardware-version-type = [
+    version:  tstr,
+    ? scheme:  $version-scheme
+]
+
+
+$$Claims-Set-Claims //= ( sw-name-label => tstr )
+
+
+$$Claims-Set-Claims //= (sw-version-label => sw-version-type)
+
+sw-version-type = [
+    version:  tstr
+    ? scheme:  $version-scheme
+]
+
+
+$$Claims-Set-Claims //= (oem-boot-label => bool)
+
+
+$$Claims-Set-Claims //= ( debug-status-label => debug-status-type )
+
+debug-status-type = ds-enabled /
+                    disabled /
+                    disabled-since-boot /
+                    disabled-permanently /
+                    disabled-fully-and-permanently
+
+ds-enabled                     = JC< "enabled", 0 >
+disabled                       = JC< "disabled", 1 >
+disabled-since-boot            = JC< "disabled-since-boot", 2 >
+disabled-permanently           = JC< "disabled-permanently", 3 >
+disabled-fully-and-permanently =
+                       JC< "disabled-fully-and-permanently", 4 >
+
+
+$$Claims-Set-Claims //= (location-label => location-type)
+
+location-type = {
+    latitude => number,
+    longitude => number,
+    ? altitude => number,
+    ? accuracy => number,
+    ? altitude-accuracy => number,
+    ? heading => number / null,
+    ? speed => number,
+    ? timestamp => ~time-int,
+    ? age => uint
+}
+
+latitude          = JC< "latitude",          1 >
+longitude         = JC< "longitude",         2 >
+altitude          = JC< "altitude",          3 >
+accuracy          = JC< "accuracy",          4 >
+altitude-accuracy = JC< "altitude-accuracy", 5 >
+heading           = JC< "heading",           6 >
+speed             = JC< "speed",             7 >
+timestamp         = JC< "timestamp",         8 >
+age               = JC< "age",               9 >
+
+
+$$Claims-Set-Claims //= (uptime-label => uint)
+
+
+$$Claims-Set-Claims //= (boot-count-label => uint)
+
+
+$$Claims-Set-Claims //=  (boot-seed-label => binary-data)
+
+
+$$Claims-Set-Claims //= (
+    dloas-label => [ + dloa-type ]
+)
+
+dloa-type = [
+    dloa_registrar: general-uri
+    dloa_platform_label: text
+    ? dloa_application_label: text
+]
+
+
+$$Claims-Set-Claims //= (
+    manifests-label => manifests-type
+)
+
+manifests-type = [+ manifest-format]
+
+manifest-format = [
+    content-type:   coap-content-format,
+    content-format: JC< $manifest-body-json,
+                        $manifest-body-cbor >
+]
+
+$manifest-body-cbor /= bytes .cbor untagged-coswid
+$manifest-body-json /= base64-url-text
+
+
+$$Claims-Set-Claims //= (
+    measurements-label => measurements-type
+)
+
+measurements-type = [+ measurements-format]
+
+measurements-format = [
+    content-type:   coap-content-format,
+    content-format: JC< $measurements-body-json,
+                        $measurements-body-cbor >
+]
+
+$measurements-body-cbor /= bytes .cbor untagged-coswid
+$measurements-body-json /= base64-url-text
+
+
+$$Claims-Set-Claims //= (
+    measurement-results-label =>
+        [ + measurement-results-group ] )
+
+measurement-results-group = [
+    measurement-system: tstr,
+    measurement-results: [ + individual-result ]
+]
+
+individual-result = [
+    result-id:  tstr / binary-data,
+    result:     result-type,
+]
+
+result-type = comparison-success /
+              comparison-fail /
+              comparison-not-run /
+              measurement-absent
+
+comparison-success       = JC< "success",       1 >
+comparison-fail          = JC< "fail",          2 >
+comparison-not-run       = JC< "not-run",       3 >
+measurement-absent       = JC< "absent",        4 >
+
+
+Nested-Token = CBOR-Nested-Token
+
+CBOR-Nested-Token =
+    JSON-Token-Inside-CBOR-Token /
+    CBOR-Token-Inside-CBOR-Token
+
+CBOR-Token-Inside-CBOR-Token = bstr .cbor $CBOR-Tagged-Token
+
+JSON-Token-Inside-CBOR-Token = tstr
+
+$$Claims-Set-Claims //= (submods-label => { + text => Submodule })
+
+Submodule = Claims-Set / CBOR-Nested-Token /
+            Detached-Submodule-Digest
+
+
+Detached-Submodule-Digest = [
+   hash-algorithm : text / int,
+   digest         : binary-data
+]
+
+
+$$Claims-Set-Claims //= (profile-label => general-uri / general-oid)
+
+
+$$Claims-Set-Claims //= ( intended-use-label => intended-use-type )
+
+intended-use-type = JC< text, int>
+
+
+BUNDLE-Messages = BUNDLE-Tagged-Message / BUNDLE-Untagged-Message
+
+BUNDLE-Tagged-Message   = #6.602(BUNDLE-Untagged-Message)
+BUNDLE-Untagged-Message = Detached-EAT-Bundle
+
+Detached-EAT-Bundle = [
+    main-token : Nested-Token,
+    detached-claims-sets: {
+        + tstr => JC<json-wrapped-claims-set,
+                     cbor-wrapped-claims-set>
+    }
+]
+
+json-wrapped-claims-set = base64-url-text
+
+cbor-wrapped-claims-set = bstr .cbor Claims-Set
+
+
+time-int = #6.1(int)
+
+binary-data = JC< base64-url-text, bstr>
+
+base64-url-text = tstr .regexp "[A-Za-z0-9_-]+"
+
+general-oid = JC< json-oid, ~oid >
+
+json-oid = tstr .regexp "([0-2])((\\.0)|(\\.[1-9][0-9]*))*"
+
+general-uri = JC< text, ~uri >
+
+coap-content-format = uint .le 65535
+
+
+
+Claims-Set = {
+    * $$Claims-Set-Claims
+    * Claim-Label .feature "extended-claims-label" => any
+}
+Claim-Label = int / text
+string-or-uri = text
+
+$$Claims-Set-Claims //= ( iss-claim-label => string-or-uri  )
+$$Claims-Set-Claims //= ( sub-claim-label => string-or-uri  )
+$$Claims-Set-Claims //= ( aud-claim-label => string-or-uri  )
+$$Claims-Set-Claims //= ( exp-claim-label => ~time )
+$$Claims-Set-Claims //= ( nbf-claim-label => ~time )
+$$Claims-Set-Claims //= ( iat-claim-label => ~time )
+$$Claims-Set-Claims //= ( cti-claim-label => bytes )
+
+iss-claim-label = JC<"iss", 1>
+sub-claim-label = JC<"sub", 2>
+aud-claim-label = JC<"aud", 3>
+exp-claim-label = JC<"exp", 4>
+nbf-claim-label = JC<"nbf", 5>
+iat-claim-label = JC<"iat", 6>
+cti-claim-label = CBOR-ONLY<7>  ; jti in JWT: different name and text
+
+JSON-ONLY<J> = J .feature "json"
+CBOR-ONLY<C> = C .feature "cbor"
+
+JC<J,C> = JSON-ONLY<J> / CBOR-ONLY<C>
+
+
+; A JWT message is either a JSON Web Signature (JWS) or a JSON Web
+; Encryption (JWE) in compact serialization form with the payload
+; as a Claims-Set. Compact serialization is the protected headers,
+; payload, and signature that are each b64url-encoded and separated
+; by a ".". This CDDL simply matches the top-level syntax of a JWS
+; or JWE as it is not possible to do more in CDDL.
+
+JWT-Message =
+   text .regexp "[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"
+
+
+; Note that the payload of a JWT is defined in the CDDL description
+; of claims-set. That definition is common to CBOR and JSON.
+
+
+; This is some CDDL describing a CWT at the top level. This is
+; not normative. RFC 8392 is the normative definition of CWT.
+
+CWT-Messages = CWT-Tagged-Message / CWT-Untagged-Message
+
+; The payload of the COSE_Message is always a Claims-Set.
+
+; The contents of a CWT tag must always be a COSE tag.
+CWT-Tagged-Message = #6.61(COSE_Tagged_Message)
+
+; An untagged CWT may be a COSE tag or not.
+CWT-Untagged-Message = COSE_Messages

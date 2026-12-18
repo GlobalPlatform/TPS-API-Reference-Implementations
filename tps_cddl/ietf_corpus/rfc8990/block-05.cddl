@@ -1,0 +1,2 @@
+
+negotiation-message = [M_NEGOTIATE, session-id, objective]

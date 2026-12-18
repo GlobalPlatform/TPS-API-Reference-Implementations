@@ -1,0 +1,4 @@
+dog = {
+  identity,
+  leash-length: float,
+}

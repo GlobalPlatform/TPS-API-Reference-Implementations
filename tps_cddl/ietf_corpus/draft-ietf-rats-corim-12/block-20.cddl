@@ -1,0 +1,3 @@
+
+$tag-id-type-choice /= tstr
+$tag-id-type-choice /= uuid-type

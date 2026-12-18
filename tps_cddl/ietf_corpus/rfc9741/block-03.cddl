@@ -1,0 +1,3 @@
+
+my_alg_19 = hexlabel<19>
+hexlabel<K> = text .printf (["0x%04x", K])

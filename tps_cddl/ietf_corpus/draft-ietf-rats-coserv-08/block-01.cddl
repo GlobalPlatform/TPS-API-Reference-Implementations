@@ -1,0 +1,10 @@
+
+;# import comid-autogen
+
+coserv = {
+  &(profile: 0) => profile
+  &(query: 1) => query
+  ? &(results: 2) => results
+}
+
+profile = comid.oid-type / ~uri

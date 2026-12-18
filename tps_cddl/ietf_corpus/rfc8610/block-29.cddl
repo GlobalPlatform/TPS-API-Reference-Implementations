@@ -1,0 +1,5 @@
+PersonalData = {
+  ? displayName: tstr,
+  NameComponents,
+  ? age: uint,
+}

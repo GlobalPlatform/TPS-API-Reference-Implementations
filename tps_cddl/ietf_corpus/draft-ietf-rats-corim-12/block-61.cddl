@@ -1,0 +1,4 @@
+
+;# import measured-component as eatmc
+
+digests-type = [ + eatmc.digest ]

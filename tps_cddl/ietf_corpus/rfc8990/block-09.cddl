@@ -1,0 +1,5 @@
+
+flood-message = [M_FLOOD, session-id, initiator, ttl,
+                 +[objective, (locator-option / [])]]
+
+ttl = 0..4294967295 ; in milliseconds

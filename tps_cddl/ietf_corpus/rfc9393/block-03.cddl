@@ -1,0 +1,2 @@
+
+one-or-more<T> = T / [ 2* T ]

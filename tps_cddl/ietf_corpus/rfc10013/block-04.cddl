@@ -1,0 +1,12 @@
+
+component-id = [
+  name:      text
+  ? version: version
+]
+
+;# import coswid.$version-scheme from rfc9393 as coswid
+
+version = [
+  val:      text
+  ? scheme: coswid.$version-scheme
+]

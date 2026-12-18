@@ -1,0 +1,15 @@
+
+$$Claims-Set-Claims //= (
+    manifests-label => manifests-type
+)
+
+manifests-type = [+ manifest-format]
+
+manifest-format = [
+    content-type:   coap-content-format,
+    content-format: JC< $manifest-body-json,
+                        $manifest-body-cbor >
+]
+
+$manifest-body-cbor /= bytes .cbor untagged-coswid
+$manifest-body-json /= base64-url-text

@@ -1,0 +1,8 @@
+
+$$tas-list-purpose /= "cots"
+$$tas-list-purpose /= "corim"
+$$tas-list-purpose /= "coswid"
+$$tas-list-purpose /= "eat"
+$$tas-list-purpose /= "key-attestation"
+$$tas-list-purpose /= "certificate"
+$$tas-list-purpose /= "dloa"

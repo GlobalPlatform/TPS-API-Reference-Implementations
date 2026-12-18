@@ -1,0 +1,19 @@
+info = [
+  id : bstr,
+  id_context : bstr / nil,
+  alg_aead : int / tstr,
+  type : tstr,
+  L : uint,
+]
+
+external_aad = bstr .cbor aad_array
+
+aad_array = [
+  oscore_version : uint,
+  algorithms : [ alg_aead : int / tstr ],
+  request_kid : bstr,
+  request_piv : bstr,
+  options : bstr,
+]
+
+base64url-char = ALPHA / DIGIT / "-" / "_"

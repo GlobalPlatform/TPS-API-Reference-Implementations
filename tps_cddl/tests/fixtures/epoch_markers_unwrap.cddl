@@ -1,0 +1,35 @@
+; Extracted verbatim from draft-ietf-rats-epoch-markers-09: the rules whose
+; expansion reaches `~`, plus what they need to stand alone. Reviewing the
+; draft with this crate's checker is what found the `~` defect (D3 in
+; CBOR_CHECK_DEFECTS.md) — every one of these rules came back unusable rather
+; than valid-or-invalid, because the matcher could not resolve `~time` or
+; `~posix-time` in either direction.
+;
+; The rest of the draft is omitted deliberately: `$tagged-epoch-id` reaches
+; `etime`, which the draft imports from RFC 9581 with a `;# import` comment
+; that is a convention rather than CDDL, so a standalone copy of the whole
+; document has an undefined name in it and the diagnostic would obscure what
+; this fixture is for. The draft cannot come from `ietf_corpus/` either: it is
+; pinned there at rev 08 and ships its CDDL as `{::include ...}`, so the
+; extractor finds nothing to extract.
+
+profiled-etime = #6.1001(timeMap)
+timeMap = {
+  1 => ~time
+  ? -8 => profiled-duration
+  * int => any
+}
+profiled-duration = {* int => any}
+
+epoclet = [
+  TimeToken
+  AuthTag: bytes .size 32
+]
+
+TimeToken = [
+  KeyID: bytes .size 1
+  Timestamp: ~posix-time
+  Pad: bytes .size (0..20)
+]
+
+posix-time = #6.1(int)

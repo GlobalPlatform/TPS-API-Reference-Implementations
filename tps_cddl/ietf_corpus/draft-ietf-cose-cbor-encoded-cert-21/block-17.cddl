@@ -1,0 +1,7 @@
+
+KeyIdentifierArray = [
+  keyIdentifier: KeyIdentifier,
+  authorityCertIssuer: GeneralNames,
+  authorityCertSerialNumber: CertificateSerialNumber,
+]
+AuthorityKeyIdentifier = KeyIdentifierArray / KeyIdentifier

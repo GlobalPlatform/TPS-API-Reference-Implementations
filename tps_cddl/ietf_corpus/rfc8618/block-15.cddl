@@ -1,0 +1,22 @@
+CollectionParameters = {
+     ? query-timeout      => uint,             ; Milliseconds
+     ? skew-timeout       => uint,             ; Microseconds
+     ? snaplen            => uint,
+     ? promisc            => bool,
+     ? interfaces         => [+ tstr],
+     ? server-addresses   => [+ IPAddress],
+     ? vlan-ids           => [+ VLANIdRange],
+     ? filter             => tstr,
+     ? generator-id       => tstr,
+     ? host-id            => tstr,
+ }
+ query-timeout      = 0
+ skew-timeout       = 1
+ snaplen            = 2
+ promisc            = 3
+ interfaces         = 4
+ server-addresses   = 5
+ vlan-ids           = 6
+ filter             = 7
+ generator-id       = 8
+ host-id            = 9

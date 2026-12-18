@@ -1,0 +1,4 @@
+identity = (
+  age: int,
+  name: tstr,
+)

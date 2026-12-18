@@ -1,0 +1,12 @@
+
+;# import rfc9711 as eat
+
+$$ear-appraisal-extension //= (
+  ear.veraison.key-attestation-label => ear-veraison-key-attestation
+)
+
+ear-veraison-key-attestation = {
+  "akpub" => eat.binary-data
+}
+
+ear.veraison.key-attestation-label = eat.JC<"ear_veraison_key_attestation", -70002>

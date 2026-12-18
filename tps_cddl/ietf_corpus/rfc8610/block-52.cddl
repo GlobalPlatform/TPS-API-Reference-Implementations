@@ -1,0 +1,2 @@
+rwxbits = uint .bits rwx
+rwx = &(r: 2, w: 1, x: 0)

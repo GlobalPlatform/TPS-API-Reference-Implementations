@@ -1,0 +1,32 @@
+;
+; A single Query/Response data item.
+;
+QueryResponse = {
+    ? time-offset              => uticks,     ; Time offset from
+                                              ; start of Block
+    ? client-address-index     => uint,
+    ? client-port              => uint,
+    ? transaction-id           => uint,
+    ? qr-signature-index       => uint,
+    ? client-hoplimit          => uint,
+    ? response-delay           => ticks,
+    ? query-name-index         => uint,
+    ? query-size               => uint,       ; DNS size of Query
+    ? response-size            => uint,       ; DNS size of Response
+    ? response-processing-data => ResponseProcessingData,
+    ? query-extended           => QueryResponseExtended,
+    ? response-extended        => QueryResponseExtended,
+}
+time-offset              = 0
+client-address-index     = 1
+client-port              = 2
+transaction-id           = 3
+qr-signature-index       = 4
+client-hoplimit          = 5
+response-delay           = 6
+query-name-index         = 7
+query-size               = 8
+response-size            = 9
+response-processing-data = 10
+query-extended           = 11
+response-extended        = 12

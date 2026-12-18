@@ -1,0 +1,12 @@
+;
+; Data in the file is stored in Blocks.
+;
+Block = {
+    block-preamble          => BlockPreamble,
+    ? block-statistics      => BlockStatistics, ; Much of this
+                                                ; could be derived
+    ? block-tables          => BlockTables,
+    ? query-responses       => [+ QueryResponse],
+    ? address-event-counts  => [+ AddressEventCount],
+    ? malformed-messages    => [+ MalformedMessage],
+}

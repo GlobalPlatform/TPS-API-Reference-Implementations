@@ -1,0 +1,10 @@
+
+Period = #6.1003([
+  (start: ~Etime,
+   ((end: ~Etime) //
+    (end: null,
+     duration: ~Duration))) //
+  (start: null,
+   end: ~Etime,
+   duration: ~Duration)
+])

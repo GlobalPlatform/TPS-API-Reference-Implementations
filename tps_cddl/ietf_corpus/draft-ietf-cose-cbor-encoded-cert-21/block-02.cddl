@@ -1,0 +1,3 @@
+
+KeyIdentifier = bytes
+SubjectKeyIdentifier = KeyIdentifier

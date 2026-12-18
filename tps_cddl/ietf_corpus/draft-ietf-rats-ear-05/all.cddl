@@ -1,0 +1,117 @@
+
+;# import rfc9711 as eat
+;# import ar4si as ar4si
+;# import cmw as cmw
+;# import eat-measured-component as mc
+
+EAR = {
+  eat.profile-label => "tag:ietf.org,2026:rats/ear#05"
+  ? status-label => ar4si.trustworthiness-tier
+  ? status-details-label => details-type
+  eat.iat-claim-label => ~eat.time-int
+  ? eat.exp-claim-label => ~eat.time-int
+  verifier-id-label => ar4si.verifier-id
+  ? raw-evidence-label => cmw-record
+  eat.submods-label => { + text => $submod-value }
+  ? eat.nonce-label => eat.nonce-type
+  ? topology-label => topology-type
+  ? input-digest-label => mc.digest
+  * $$ear-extension
+}
+
+cmw-record = eat.JC<cmw.json-record, cmw.cbor-record>
+
+; A submod carries one of:
+;  - EAR-appraisal: the appraisal of a single attester;
+;  - EAR: an unsigned EAR claims-set from a sub-verifier, in the same
+;    serialization as the enclosing token;
+;  - eat.Nested-Token: a complete, signed EAR from a sub-verifier, possibly
+;    in a different serialization than the enclosing token (see
+;    Section 4.2.18.3 of RFC 9711 for how the nested token is identified).
+$submod-value /= EAR-appraisal
+$submod-value /= EAR
+$submod-value /= eat.Nested-Token
+
+; EAR-specific claims
+raw-evidence-label = eat.JC<"ear_raw_evidence", 1002>
+verifier-id-label = eat.JC<"ear_verifier_id", 1004>
+topology-label = eat.JC<"ear_device_topology", 1007>
+input-digest-label = eat.JC<"ear_input_digest", 1008>
+
+
+;# import ar4si as ar4si
+;# import rfc9711 as eat
+
+EAR-appraisal = {
+  ? eat.profile-label => eat.general-uri / eat.general-oid
+  status-label => ar4si.trustworthiness-tier
+  ? status-details-label => details-type
+  ? trustworthiness-vector-label => ar4si.trustworthiness-vector
+  ? trustworthiness-vector-details-label => trustworthiness-vector-details
+  ? appraisal-policy-ids-label => [ + text ]
+  ? eat.nonce-label => eat.nonce-type
+  ? attester-claims-label => claims-map-type
+  ? verifier-claims-label => claims-map-type
+  ? endorser-claims-label => supply-chain-claims-type
+  ? reference-value-provider-claims-label => supply-chain-claims-type
+  * $$ear-appraisal-extension
+}
+
+status-label = eat.JC<"ear_status", 1000>
+trustworthiness-vector-label = eat.JC<"ear_trustworthiness_vector", 1001>
+status-details-label = eat.JC<"ear_status_details", 1010>
+trustworthiness-vector-details-label =
+  eat.JC<"ear_trustworthiness_vector_details", 1011>
+
+details-type = [ + text ]
+
+trustworthiness-vector-details = ar4si.non-empty<{
+  ? ar4si.instance-identity-label => details-type,
+  ? ar4si.configuration-label => details-type,
+  ? ar4si.executables-label => details-type,
+  ? ar4si.file-system-label => details-type,
+  ? ar4si.hardware-label => details-type,
+  ? ar4si.runtime-opaque-label => details-type,
+  ? ar4si.storage-opaque-label => details-type,
+  ? ar4si.sourced-data-label => details-type,
+}>
+appraisal-policy-ids-label = eat.JC<"ear_appraisal_policy_ids", 1003>
+attester-claims-label = eat.JC<"ear_attester_claims", 1005>
+verifier-claims-label = eat.JC<"ear_verifier_claims", 1006>
+endorser-claims-label = eat.JC<"ear_endorser_claims", 1008>
+reference-value-provider-claims-label = eat.JC<"ear_reference_value_provider_claims", 1009>
+
+; supply chain entity name => claims it asserted
+supply-chain-claims-type = { + text => claims-map-type }
+
+
+;# import rfc9711 as eat
+;# import rfc9393
+
+$$ear-appraisal-extension //= (
+  ear.teep-claims-label => ear-teep-claims
+)
+
+ear-teep-claims = non-empty<{
+  ? eat.nonce-label => eat.nonce-type
+  ? eat.ueid-label => eat.ueid-type
+  ? eat.oemid-label => eat.oemid-pen / eat.oemid-ieee / eat.oemid-random
+  ? eat.hardware-model-label => eat.hardware-model-type
+  ? eat.hardware-version-label => eat.hardware-version-type
+  ? eat.manifests-label => eat.manifests-type
+}>
+
+ear.teep-claims-label = eat.JC<"ear_teep_claims", 65000>
+
+
+;# import rfc9711 as eat
+
+$$ear-appraisal-extension //= (
+  ear.veraison.key-attestation-label => ear-veraison-key-attestation
+)
+
+ear-veraison-key-attestation = {
+  "akpub" => eat.binary-data
+}
+
+ear.veraison.key-attestation-label = eat.JC<"ear_veraison_key_attestation", -70002>

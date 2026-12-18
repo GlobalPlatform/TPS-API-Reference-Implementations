@@ -1,0 +1,17 @@
+
+signed-json-cmw = jws-flattened-json / jws-compact
+
+jws-flattened-json = {
+  "protected": protected
+  ? "header": unprotected
+  "payload": payload
+  "signature": signature
+}
+
+jws-compact =
+  (((protected .cat ".") .cat payload) .cat ".") .cat signature
+
+protected = text .b64u (text .json signed-json-cmw-protected-hdr)
+unprotected = text .b64u (text .json signed-json-cmw-unprotected-hdr)
+payload = text .b64u (text .json json-cmw)
+signature = text .b64u bytes

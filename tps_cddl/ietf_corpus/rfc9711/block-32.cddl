@@ -1,0 +1,14 @@
+
+; A JWT message is either a JSON Web Signature (JWS) or a JSON Web
+; Encryption (JWE) in compact serialization form with the payload
+; as a Claims-Set. Compact serialization is the protected headers,
+; payload, and signature that are each b64url-encoded and separated
+; by a ".". This CDDL simply matches the top-level syntax of a JWS
+; or JWE as it is not possible to do more in CDDL.
+
+JWT-Message =
+   text .regexp "[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"
+
+
+; Note that the payload of a JWT is defined in the CDDL description
+; of claims-set. That definition is common to CBOR and JSON.

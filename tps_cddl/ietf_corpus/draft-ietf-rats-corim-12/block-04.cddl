@@ -1,0 +1,3 @@
+
+$corim-id-type-choice /= tstr
+$corim-id-type-choice /= uuid-type

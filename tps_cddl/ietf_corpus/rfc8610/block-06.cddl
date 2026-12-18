@@ -1,0 +1,5 @@
+dog = {
+  age: int,
+  name: tstr,
+  leash-length: float,
+}

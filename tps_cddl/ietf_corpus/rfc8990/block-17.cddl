@@ -1,0 +1,3 @@
+
+fqdn-locator-option = [O_FQDN_LOCATOR, text,
+                       transport-proto, port-number]

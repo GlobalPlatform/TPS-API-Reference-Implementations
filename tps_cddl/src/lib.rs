@@ -49,11 +49,14 @@ pub(crate) mod gen_common;
 pub mod gen_decoder;
 pub mod gen_encoder;
 pub(crate) mod grammar;
+pub mod ir;
 pub mod json_check;
 pub mod lexer;
+pub mod lint;
 #[cfg(feature = "modules")]
 pub mod modules;
 pub mod parser;
+pub mod semantics;
 pub mod tokenize;
 pub mod validator;
 
@@ -73,6 +76,7 @@ pub use lexer::lex;
 #[cfg(feature = "modules")]
 pub use modules::{ModuleError, ModuleResolution, ModuleSearchPath, resolve_modules};
 pub use parser::build_cddl;
+pub use semantics::{Direction, Divergence, MatchSemantics, OpenQuestion, SEMANTICS};
 pub use validator::{FeatureUsage, validate, validate_with_config, validate_with_config_ex};
 
 // ─── Configuration ────────────────────────────────────────────────────────────

@@ -1,0 +1,7 @@
+info = [
+  id : bstr,
+  id_context : bstr / nil,
+  alg_aead : int / tstr,
+  type : tstr,
+  L : uint,
+]

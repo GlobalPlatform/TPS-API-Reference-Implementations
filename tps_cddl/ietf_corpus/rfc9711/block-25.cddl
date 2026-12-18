@@ -1,0 +1,4 @@
+
+$$Claims-Set-Claims //= ( intended-use-label => intended-use-type )
+
+intended-use-type = JC< text, int>

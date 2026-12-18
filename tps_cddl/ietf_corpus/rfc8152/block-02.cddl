@@ -1,0 +1,3 @@
+; This is defined to make the tool quieter:
+Internal_Types = Sig_structure / Enc_structure / MAC_structure /
+        COSE_KDF_Context

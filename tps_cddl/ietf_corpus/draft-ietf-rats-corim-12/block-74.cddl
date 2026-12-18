@@ -1,0 +1,7 @@
+
+ev = [ + ev-item ]
+
+ev-item = {
+  condition: [ + Endorsement-condition-ECT ]
+  addition: [ + Endorsement-addition-ECT ]
+}

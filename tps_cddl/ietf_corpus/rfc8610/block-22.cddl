@@ -1,0 +1,5 @@
+apartment = {
+  kitchen: size,
+  * bedroom: size,
+}
+size = float ; in m2

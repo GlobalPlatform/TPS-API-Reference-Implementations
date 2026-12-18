@@ -11,14 +11,17 @@ use std::collections::HashSet;
 
 use crate::{
     Config,
-    ast::{Cddl, GrpEntBody, Occur, Rule, RuleBody, Type, Type2, Value as CddlValue},
+    ast::{
+        Cddl, GrpEntBody, Occur, Rule, RuleBody, Type, Type2, UnwrapTarget, Value as CddlValue,
+        resolve_unwrap,
+    },
     feature_manifest::FeatureManifest,
     gen_common::{
         GenError, MapKeyRepr, RuleKind, array_group, cbor_constraint, cbor_field_rust_type,
         check_features_resolved, classify, collect_ordered, default_constraint,
         default_value_rust_literal, emit_regexp_todo, is_prelude, map_group, map_key_repr,
         prune_disabled_features, rule_needs_lifetime, to_pascal_case, type2_item_pattern,
-        type2_major_key, type2_to_rust_type, union_variant_name,
+        type2_major_key, type2_to_rust_type, union_variant_name, unsupported_map_entry_reason,
     },
 };
 
@@ -145,7 +148,7 @@ fn emit_map_struct(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cddl) 
             );
         }
     }
-    let fields = map_fields(choice, cddl);
+    let fields = map_fields(out, choice, cddl);
     let needs_lifetime = fields.iter().any(|f| f.needs_lifetime);
     let lt = if needs_lifetime { "<'a>" } else { "" };
     let impl_lt = lt;
@@ -188,7 +191,7 @@ fn emit_map_struct(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cddl) 
             f.decode_expr
         ));
     }
-    out.push_str("                _ => { d.next()?; }\n");
+    out.push_str("                _ => d.skip_item()?,\n");
     out.push_str("            }\n");
     out.push_str("        }\n");
     out.push_str(&format!("        Ok({rust_name} {{\n"));
@@ -202,7 +205,7 @@ fn emit_map_struct(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cddl) 
             out.push_str(&format!("            {},\n", f.rust_name));
         } else {
             out.push_str(&format!(
-                "            {0}: {0}.ok_or(tps_minicbor::DecodeError::InvalidAdditionalInfo)?,\n",
+                "            {0}: {0}.ok_or(tps_minicbor::DecodeError::UnexpectedItem)?,\n",
                 f.rust_name
             ));
         }
@@ -232,13 +235,17 @@ impl MapField {
     }
 }
 
-fn map_fields(choice: &crate::ast::GrpChoice, cddl: &Cddl) -> Vec<MapField> {
+fn map_fields(out: &mut String, choice: &crate::ast::GrpChoice, cddl: &Cddl) -> Vec<MapField> {
     let mut fields = Vec::new();
     for entry in &choice.entries {
         let optional = matches!(entry.occur, Some(Occur::Optional));
         let key = match entry.key.as_ref().and_then(map_key_repr) {
             Some(k) => k,
-            None => continue,
+            None => {
+                let reason = unsupported_map_entry_reason(entry);
+                out.push_str(&format!("// TODO: unsupported map member — {reason}\n"));
+                continue;
+            }
         };
 
         let default_literal = if optional {
@@ -264,7 +271,13 @@ fn map_fields(choice: &crate::ast::GrpChoice, cddl: &Cddl) -> Vec<MapField> {
                 let lt = if nl { "<'a>" } else { "" };
                 (format!("{rn}{lt}"), format!("{rn}::decode(d)?"), nl)
             }
-            _ => continue,
+            _ => {
+                out.push_str(&format!(
+                    "// TODO: unsupported map member — the value type for key `{}` is not supported\n",
+                    key.field_name()
+                ));
+                continue;
+            }
         };
 
         fields.push(MapField {
@@ -367,7 +380,7 @@ fn emit_fixed_array(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cddl)
     out.push_str(") -> Result<Self, tps_minicbor::DecodeError> {\n");
     out.push_str("        let len = d.array_len()?;\n");
     out.push_str(&format!(
-        "        if len != {count} {{ return Err(tps_minicbor::DecodeError::InvalidAdditionalInfo); }}\n"
+        "        if len != {count} {{ return Err(tps_minicbor::DecodeError::UnexpectedItem); }}\n"
     ));
     out.push_str(&format!("        Ok({rust_name}("));
     let decode_parts: Vec<String> = elem_types.iter().map(|(_, de, _)| de.clone()).collect();
@@ -449,7 +462,7 @@ fn emit_repeated_array(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cd
     out.push_str("        let len = d.array_len()?;\n");
     if min > 0 {
         out.push_str(&format!(
-            "        if len < {min} {{ return Err(tps_minicbor::DecodeError::InvalidAdditionalInfo); }}\n"
+            "        if len < {min} {{ return Err(tps_minicbor::DecodeError::UnexpectedItem); }}\n"
         ));
     }
     out.push_str("        let mut items = alloc::vec::Vec::with_capacity(len as usize);\n");
@@ -699,6 +712,18 @@ fn type2_decode_expr(t2: &Type2, cddl: &Cddl) -> String {
                 "d.next()?".to_string()
             }
         }
+        // RFC 8610 §3.7: unwrapping strips the tag definition, so unlike
+        // `Type2::Tagged` above there is no tag on the wire to consume —
+        // decode the inner type directly.
+        Type2::Unwrap {
+            name, args: None, ..
+        } => match resolve_unwrap(cddl, name) {
+            UnwrapTarget::Type(Some(inner)) => match inner.choices.first() {
+                Some(t1) => type2_decode_expr(&t1.base, cddl),
+                None => "d.next()?".to_string(),
+            },
+            _ => "d.next()?".to_string(),
+        },
         Type2::ParenType(inner) => {
             if inner.choices.len() == 1 {
                 type2_decode_expr(&inner.choices[0].base, cddl)
@@ -922,5 +947,62 @@ mod tests {
     fn gen_sanitise_keyword() {
         assert_eq!(sanitise_field_name("type"), "r#type");
         assert_eq!(sanitise_field_name("name"), "name");
+    }
+
+    // ── Integer member keys, and the error axis ──────────────────────────────
+
+    #[test]
+    fn gen_decoder_integer_member_keys() {
+        let out = generate("report = { 1 => tstr, -1 => uint }");
+        assert!(out.contains("pub key_1: &'a str"), "got: {out}");
+        assert!(out.contains("pub key_neg_1: u64"), "got: {out}");
+        assert!(
+            out.contains("tps_minicbor::Item::Unsigned(1) => key_1 = Some(d.text()?)"),
+            "got: {out}"
+        );
+        assert!(
+            out.contains("tps_minicbor::Item::Negative(-1) => key_neg_1 = Some(d.uint()?)"),
+            "got: {out}"
+        );
+    }
+
+    #[test]
+    fn gen_decoder_skips_an_unrecognised_member_whole() {
+        // `d.next()` reads one item, which for a nested array or map is only its
+        // head — so skipping an unrecognised member needs `skip_item`, which
+        // steps over the whole subtree.
+        let out = generate("foo = { name: tstr }");
+        assert!(out.contains("_ => d.skip_item()?,"), "got: {out}");
+        assert!(!out.contains("_ => { d.next()?; }"), "got: {out}");
+    }
+
+    #[test]
+    fn gen_decoder_a_missing_member_is_a_schema_violation() {
+        // The document was well formed; it just did not match. Reporting that
+        // as `InvalidAdditionalInfo` claimed the CBOR header was malformed.
+        let out = generate("foo = { name: tstr }");
+        assert!(
+            out.contains("name.ok_or(tps_minicbor::DecodeError::UnexpectedItem)?"),
+            "got: {out}"
+        );
+        assert!(!out.contains("InvalidAdditionalInfo"), "got: {out}");
+    }
+
+    #[test]
+    fn gen_decoder_array_arity_is_a_schema_violation() {
+        let out = generate("pair = [uint, uint]");
+        assert!(
+            out.contains("if len != 2 { return Err(tps_minicbor::DecodeError::UnexpectedItem); }"),
+            "got: {out}"
+        );
+    }
+
+    #[test]
+    fn gen_decoder_unsupported_member_key_is_loud() {
+        let out = generate("foo = { * tstr => uint }");
+        assert!(
+            out.contains("// TODO: unsupported map member — a type-based member key"),
+            "got: {out}"
+        );
     }
 }

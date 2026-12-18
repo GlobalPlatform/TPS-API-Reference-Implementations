@@ -1,0 +1,44 @@
+
+C509Certificate = [
+   TBSCertificate,
+   issuerSignatureValue : any,
+]
+
+; The elements of the following group are used in a CBOR Sequence:
+TBSCertificate = (
+   c509CertificateType: int,
+   certificateSerialNumber: CertificateSerialNumber,
+   issuerSignatureAlgorithm: AlgorithmIdentifier,
+   issuer: Name / null,
+   validityNotBefore: ~time,
+   validityNotAfter: ~time / null,
+   subject: Name,
+   subjectPublicKeyAlgorithm: AlgorithmIdentifier,
+   subjectPublicKey: Defined,
+   extensions: Extensions,
+)
+
+CertificateSerialNumber = ~biguint
+
+Name = [ * RDNAttribute ] / SpecialText
+
+RDNAttribute = (
+    ( attributeType: int, attributeValue: SpecialText ) //
+    ( attributeType: ~oid, attributeValue: bytes )
+)
+
+AlgorithmIdentifier = int / ~oid /
+                    [ algorithm: ~oid, parameters: bytes ]
+
+Extensions = [ * Extension ] / int
+
+Extension = (
+    ( extensionID: int, extensionValue: Defined ) //
+    ( extensionID: ~oid, extensionValue: bytes / [ bytes ] )
+)
+
+SpecialText = text / bytes / tag
+
+Defined = any .ne undefined
+
+tag = #6

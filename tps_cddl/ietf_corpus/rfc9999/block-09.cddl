@@ -1,0 +1,13 @@
+
+signed-cbor-cmw-protected-hdr = {
+  1 => int                            ; alg
+  3 => "application/cmw+cbor" / 273   ; cty
+  * cose.label => cose.values
+}
+
+signed-cbor-cmw-unprotected-hdr = {
+  * cose.label => cose.values
+}
+
+cose.label = int / text
+cose.values = any

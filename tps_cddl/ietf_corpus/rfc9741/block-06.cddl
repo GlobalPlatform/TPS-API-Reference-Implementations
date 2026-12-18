@@ -1,0 +1,6 @@
+
+legacy-ip-address = text .join legacy-ip-address-elements
+legacy-ip-address-elements = [bytetext, ".", bytetext, ".",
+                              bytetext, ".", bytetext]
+bytetext = text .base10 byte
+byte = 0..255

@@ -1,0 +1,5 @@
+Pattern-Match = { ; see Section 5.2.4
+  pattern: tstr
+  ? case-sensitive: bool
+  ? match-query-string: bool
+}

@@ -1,0 +1,2 @@
+
+synch-message = [M_SYNCH, session-id, objective]

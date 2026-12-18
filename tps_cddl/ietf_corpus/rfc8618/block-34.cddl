@@ -1,0 +1,4 @@
+RRTables = (
+    rrlist => [+ RRList],
+    rr     => [+ RR]
+)

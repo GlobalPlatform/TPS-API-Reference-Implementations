@@ -1,0 +1,2 @@
+
+AIF-Generic<Toid, Tperm> = [* [Toid, Tperm]]

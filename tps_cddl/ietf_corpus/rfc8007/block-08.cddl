@@ -1,0 +1,2 @@
+Error-Code = "emeta" / "econtent" / "eperm" / "ereject"
+   / "ecdn" / "ecanceled"  ; see Section 5.2.7

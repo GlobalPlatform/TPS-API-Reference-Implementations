@@ -1,0 +1,8 @@
+
+$version-scheme /= &(multipartnumeric: 1)
+$version-scheme /= &(multipartnumeric-suffix: 2)
+$version-scheme /= &(alphanumeric: 3)
+$version-scheme /= &(decimal: 4)
+$version-scheme /= &(binary: 5)
+$version-scheme /= &(semver: 16384)
+$version-scheme /= int / text

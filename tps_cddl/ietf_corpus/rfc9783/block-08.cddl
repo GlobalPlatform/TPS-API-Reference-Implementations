@@ -1,0 +1,6 @@
+
+psa-boot-seed-type = bytes .size (8..32)
+
+psa-boot-seed = (
+    boot-seed-label => psa-boot-seed-type
+)

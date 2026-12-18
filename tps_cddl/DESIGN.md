@@ -2,8 +2,9 @@
 
 ## Overview
 
-The `cddl` crate implements the Concise Data Definition Language (RFC 8610) with
-optional extensions from RFC 9165 and RFC 9682. It provides:
+The `tps_cddl` crate — binary `cddl` — implements the Concise Data Definition
+Language (RFC 8610) with optional extensions from RFC 9165 and RFC 9682. It
+provides:
 
 1. A parser that produces a typed AST.
 2. A semantic validator.
@@ -12,9 +13,17 @@ optional extensions from RFC 9165 and RFC 9682. It provides:
 5. A Rust code generator for `tps_minicbor`-based decoders.
 6. A Rust code generator for `tps_minicbor`-based encoders.
 7. A public library interface.
-8. A Slint GUI application (`cddl_gui`).
+8. A drafting lint (`cddl lint`, `src/lint.rs`) reporting what a schema's maps
+   cost a deterministic encoder.
 
 The crate targets host systems and uses the Rust standard library throughout.
+
+Two later additions are designed elsewhere and are not described below:
+
+- The resolved IR and its optimizer and interpreter (`src/ir/`) — see
+  [`CDDL_IR_DESIGN.md`](CDDL_IR_DESIGN.md), which is authoritative for Phase 10.
+- `src/semantics.rs`, the machine-readable statement of what `cbor_check` means
+  by "matches", reported with every `check-cbor --json` verdict.
 
 ---
 
@@ -109,9 +118,15 @@ slice against a CDDL schema.  Internally it:
 
 Matching logic:
 
-- **Maps** — flattens group inclusions via `ast::flatten_map_entries()`, then
+- **Maps** — resolves group inclusions via `ast::resolve_map_group()`, which
+  returns a tree of `GroupNode`s: a spliced group stays a group, carrying its
+  occurrence indicator and one arm per group choice (a socket's `//=` plugs
+  being a group choice, RFC 8610 §3.9). The matcher then runs the occurrence
+  loop over the whole group, choosing an arm independently for each repetition
+  and giving back every pair a failed repetition claimed. For each entry it
   checks that every required key is present and all values match their declared
-  types. Extra keys in the CBOR map are currently ignored (open-world matching).
+  types; a pair no entry claims is a mismatch unless the group has a wildcard
+  entry that could have taken it.
 - **Arrays** — iterates CBOR items against the group entries, respecting
   occurrence constraints (`?`, `+`, `n*m`).
 - **Choice types** — tries each alternative and accepts on the first match.
@@ -140,9 +155,9 @@ follows RFC 8949 §6 and the informal CDDL-for-JSON convention:
 | `{…}` | object |
 | `[…]` | array |
 
-Group inclusions in map schemas are flattened with the same
-`ast::flatten_map_entries()` helper used by the CBOR checker, sharing the
-expansion logic between both checkers.
+Group inclusions in map schemas are resolved with the same
+`ast::resolve_map_group()` helper used by the CBOR checker, sharing the
+resolution logic between both checkers.
 
 ---
 
@@ -203,13 +218,6 @@ The `Config` struct controls which extensions are active at runtime:
 Both can be set via `Config::all()`, or individually. At the CLI layer,
 `--rfc9165` and `--rfc9682` flags map to these fields.
 
----
-
-## GUI crate (`cddl_gui`)
-
-`cddl_gui` is a separate crate in the workspace, licensed under GPL-3.0 (Slint
-requirement). It depends on `cddl` and wraps it with a Slint desktop UI. The GUI
-crate is host-only and uses `std`. See `cddl_gui/` for its own structure.
 
 ---
 

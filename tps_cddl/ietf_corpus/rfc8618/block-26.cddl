@@ -1,0 +1,4 @@
+TransportFlagValues = &(
+    ip-version         : 0,     ; 0=IPv4, 1=IPv6
+) / (1..4)
+TransportFlags = uint .bits TransportFlagValues

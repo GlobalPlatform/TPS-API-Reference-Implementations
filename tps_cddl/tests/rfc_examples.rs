@@ -343,6 +343,83 @@ fn rfc8610_major_type_validates() {
     valid("any-text = #3");
 }
 
+// ─── RFC 8610 §3.7 — Unwrapping ──────────────────────────────────────────────
+
+// RFC 8610 §3.7's worked example, verbatim. It is here because it exercises
+// *both* of `~`'s values in one schema, which is what the implementation
+// originally got wrong: `~basic-header` is the group reading, spliced into the
+// enclosing array, and `field4: ~time` is the tag reading — the prelude has
+// `time = #6.1(number)`, so `field4` is a bare number with no tag on the wire.
+const ADVANCED_HEADER: &str = "basic-header = [\n\
+     \x20 field1: int,\n\
+     \x20 field2: text,\n\
+      ]\n\
+      \n\
+      advanced-header = [\n\
+     \x20 ~basic-header,\n\
+     \x20 field3: bytes,\n\
+     \x20 field4: ~time,\n\
+      ]";
+
+/// Match against `advanced-header`, which is not the document's first rule.
+fn advanced_header_mismatches(cbor: &[u8]) -> Vec<tps_cddl::CborMismatch> {
+    let schema = parse(ADVANCED_HEADER);
+    check_cbor(cbor, &schema, Some("advanced-header"), &Config::strict())
+        .expect("CBOR decode error")
+}
+
+#[test]
+fn rfc8610_advanced_header_parses_and_validates() {
+    valid(ADVANCED_HEADER);
+}
+
+// The four elements are `basic-header`'s two, spliced, then `field3` and
+// `field4`: `[1, "a", h'02', 1363896240]`.
+#[test]
+fn rfc8610_advanced_header_valid_cbor() {
+    let cbor = [
+        0x84, // array(4)
+        0x01, // field1: 1
+        0x61, 0x61, // field2: "a"
+        0x41, 0x02, // field3: h'02'
+        0x1a, 0x51, 0x4b, 0x67, 0xb0, // field4: 1363896240, untagged
+    ];
+    let mismatches = advanced_header_mismatches(&cbor);
+    assert!(mismatches.is_empty(), "expected ok, got: {mismatches:#?}");
+}
+
+// The same array with `field4` still carrying tag 1. Unwrapping strips the tag
+// from the *type*, so the tag must not appear in the data — this is the half of
+// §3.7 the matcher used to demand rather than forbid.
+#[test]
+fn rfc8610_advanced_header_rejects_a_tagged_field4() {
+    let cbor = [
+        0x84, 0x01, 0x61, 0x61, 0x41, 0x02, //
+        0xc1, 0x1a, 0x51, 0x4b, 0x67, 0xb0, // field4: 1(1363896240)
+    ];
+    assert!(
+        !advanced_header_mismatches(&cbor).is_empty(),
+        "`~time` is `number`, so a tag 1 is a mismatch"
+    );
+}
+
+// Three elements, the middle one a nested array, which is what an
+// implementation that matched `basic-header` in place as a single element
+// rather than splicing its group would accept.
+#[test]
+fn rfc8610_advanced_header_rejects_an_unspliced_arity() {
+    let cbor = [
+        0x83, // array(3)
+        0x82, 0x01, 0x61, 0x61, // [1, "a"] as one element
+        0x41, 0x02, // field3
+        0x1a, 0x51, 0x4b, 0x67, 0xb0, // field4
+    ];
+    assert!(
+        !advanced_header_mismatches(&cbor).is_empty(),
+        "`~basic-header` splices two elements, it does not nest an array"
+    );
+}
+
 // ─── RFC 8610 §3.8 — Control operators ───────────────────────────────────────
 
 // RFC 8610 §3.8.1 — .size operator.

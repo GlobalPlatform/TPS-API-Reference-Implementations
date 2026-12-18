@@ -1,0 +1,4 @@
+Headers = (
+    protected : empty_or_serialized_map,
+    unprotected : header_map
+)

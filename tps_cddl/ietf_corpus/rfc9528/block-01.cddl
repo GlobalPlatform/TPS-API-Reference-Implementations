@@ -1,0 +1,5 @@
+
+ead = (
+  ead_label : int,
+  ? ead_value : bstr,
+)
