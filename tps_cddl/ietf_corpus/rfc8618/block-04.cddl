@@ -1,0 +1,6 @@
+BlockParameters = {
+    storage-parameters      => StorageParameters,
+    ? collection-parameters => CollectionParameters,
+}
+storage-parameters    = 0
+collection-parameters = 1

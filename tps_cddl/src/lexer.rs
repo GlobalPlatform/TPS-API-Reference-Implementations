@@ -130,7 +130,7 @@ fn check_nesting_depth(source: &str) -> Result<(), ParseError> {
 /// # Errors
 ///
 /// Returns a [`ParseError`] if `source` does not conform to the CDDL grammar,
-/// or if its bracket/angle-bracket nesting exceeds [`MAX_LEX_NESTING_DEPTH`].
+/// or if its bracket/angle-bracket nesting exceeds `MAX_LEX_NESTING_DEPTH`.
 /// Use `ParseError`'s [`Display`](std::fmt::Display) implementation to obtain
 /// a human-readable error message with line and column information.
 ///

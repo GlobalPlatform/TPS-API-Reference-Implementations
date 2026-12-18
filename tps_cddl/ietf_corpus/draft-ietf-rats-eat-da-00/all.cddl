@@ -1,0 +1,231 @@
+
+dat = {
+  &(eat_profile: 265) => "tag:linaro.org,2025:device#1.0.0"
+  &(eat_nonce: 10) => bytes .size (8..64)
+  &(eat_submods: 266) => {
+    + device-name => $device-claims-set
+  }
+}
+
+device-name = text
+
+$device-claims-set /= spdm-claims
+$device-claims-set /= pcie-legacy-claims
+
+
+spdm-claims = {
+  &(eat_profile: 265) => "tag:linaro.org,2025:device-spdm#1.0.0"
+  spdm-artefacts
+  ? &(vca: 3804) => bytes
+}
+
+spdm-artefacts //= (
+  &(measurements: 3802) => spdm-measurements
+  &(certificates: 3803) => spdm-certificates
+  ? &(challenge: 3807) => spdm-signature
+  ? &(device-interface-report: 3808) => tdisp-device-interface-report
+)
+
+spdm-artefacts //= (
+  &(measurements: 3802) => spdm-measurements
+  ? &(device-interface-report: 3808) => tdisp-device-interface-report
+)
+
+spdm-artefacts //= (
+  &(certificates: 3803) => spdm-certificates
+  ? &(challenge: 3807) => spdm-signature
+  ? &(device-interface-report: 3808) => tdisp-device-interface-report
+)
+
+
+spdm-measurements = {
+  + block-id => spdm-measurement
+  ? "signature" => spdm-signature
+}
+
+block-id = 1..239
+
+
+spdm-measurement = {
+  &(component-type: 1) => component-type
+  measurement
+}
+
+measurement //= ( &(digest-measurement: 2) => digest-measurement )
+measurement //= ( &(raw-measurement: 3) => raw-measurement )
+
+component-type /= &(immutable-rom: 0)
+component-type /= &(mutable-firmware: 1)
+component-type /= &(hardware-config: 2)
+component-type /= &(firmware-config: 3)
+component-type /= &(freeform-measurement-manifest: 4)
+component-type /= &(device-mode: 5)
+component-type /= &(mutable-firmware-version: 6)
+component-type /= &(mutable-firmware-svn: 7)
+component-type /= &(hash-extend-measurement: 8)
+component-type /= &(informational: 9)
+component-type /= &(structured-measurement-manifest: 10)
+
+raw-measurement = bytes
+digest-measurement = digest
+
+digest = [
+  alg: uint / text
+  val: bytes
+]
+
+
+;
+; What follows is based on SPDM v1.3.2 (DSP0274_1.3.2.pdf)
+;
+
+;
+; Algorithms currently supported by SPDM.
+; See "MeasurementHashAlgo", table 21, page 79.
+;
+hash-algorithm-type /= &(tpm_alg_sha_256: 0)
+hash-algorithm-type /= &(tpm_alg_sha_384: 2)
+hash-algorithm-type /= &(tpm_alg_sha_512: 4)
+hash-algorithm-type /= &(tpm_alg_sha3_256: 8)
+hash-algorithm-type /= &(tpm_alg_sha3_384: 16)
+hash-algorithm-type /= &(tpm_alg_sha3_512: 32)
+hash-algorithm-type /= &(tpm_alg_sm3_256: 64)
+
+;
+; See signature generation and verification algorithms for
+; CHALLENGE_AUTH message on page 108.
+;
+; M1 is _one_ of the following:
+;
+; M1 /= GET_VERSION , GET_CAPABILITIES , NEGOTIATE_ALGORITHMS , GET_DIGESTS , GET_CERTIFICATE , CHALLENGE (A1, B1, C1)
+; M1 /= GET_VERSION , GET_CAPABILITIES , NEGOTIATE_ALGORITHMS , GET_DIGESTS , CHALLENGE (A1, B3, C1)
+; M1 /= GET_VERSION , GET_CAPABILITIES , NEGOTIATE_ALGORITHMS , GET_CERTIFICATE , CHALLENGE (A1, B4, C1)
+; M1 /= GET_VERSION , GET_CAPABILITIES , NEGOTIATE_ALGORITHMS , CHALLENGE (A1, B2, C1)
+; M1 /= GET_DIGESTS , GET_CERTIFICATE , CHALLENGE (A2, B1, C1)
+; M1 /= GET_DIGESTS , CHALLENGE (A2, B3, C1)
+; M1 /= GET_CERTIFICATE , CHALLENGE (A2, B4, C1)
+; M1 /= CHALLENGE (A2, B2, C1)
+;
+; See signature generation and verification algorithms for
+; MEASUREMENTS messages on page 126.
+;
+; L1 = Concatenate(VCA, GET_MEASUREMENTS_REQUEST1,
+;               MEASUREMENTS_RESPONSE1, ...,
+;               GET_MEASUREMENTS_REQUESTn-1,
+;               MEASUREMENTS_RESPONSEn-1,
+;               GET_MEASUREMENTS_REQUESTn, MEASUREMENTS_RESPONSEn)
+;
+spdm-signature = {
+   &(slot: 1) => 0..7, ; Slot of the certificate chain used to
+                       ; authenticate the measurement.  Default
+                       ; should be 0.
+   &(requester-nonce: 2) => bytes .size 32,
+   &(responder-nonce: 3) => bytes .size 32,
+   &(combined-spdm-prefix: 4) => bytes .size 100,
+   &(IL1: 5) => bytes, ; M1 or L1 (see comment above)
+   &(base-hash-algo: 6) => hash-algorithm-type,
+   &(signature: 7) => bytes
+}
+
+
+spdm-certificates = {
+  default-cert-slot => cert-chain
+  ? aux-cert-slot-1 => cert-chain
+  ? aux-cert-slot-2 => cert-chain
+  ? aux-cert-slot-3 => cert-chain
+  ? aux-cert-slot-4 => cert-chain
+  ? aux-cert-slot-5 => cert-chain
+  ? aux-cert-slot-6 => cert-chain
+  ? aux-cert-slot-7 => cert-chain
+}
+
+; ASN.1 DER-encoded certificates concatenated with no intermediate
+; padding.
+cert-chain = bytes
+
+default-cert-slot = 0
+
+aux-cert-slot-1 = 1
+aux-cert-slot-2 = 2
+aux-cert-slot-3 = 3
+aux-cert-slot-4 = 4
+aux-cert-slot-5 = 5
+aux-cert-slot-6 = 6
+aux-cert-slot-7 = 7
+
+
+tdisp-device-interface-report = non-empty<{
+  ? &(interface-info: 1) => interface-info-bits
+  ? &(msi-x-message-control: 2) => bytes .size 2
+  ? &(lnr-control: 3) => bytes .size 2
+  ? &(tph-control: 4) => bytes .size 4
+  ? &(mmio-ranges: 5) => mmio-ranges
+  ? &(device-specific-info: 6) => bytes
+}>
+
+interface-info-bits = bytes .bits interface-info-flags
+interface-info-flags = &(bit0: 0,
+                         bit1: 1,
+                         bit2: 2,
+                         bit3: 3,
+                         bit4: 4,
+                         bit5: 5,
+                        )
+
+mmio-ranges = {
+  + &(mmio-range: 1) => mmio-range
+}
+
+mmio-range = {
+  &(first-4k-page: 1) => bytes .size 8
+  &(number-of-4k-pages: 2) => bytes .size 4
+  &(attributes: 3) => range-attributes
+}
+
+range-attributes = {
+  &(range-attribute-bits: 1) => range-attribute-bits
+  &(range-attribute-range-id: 2) => bytes .size 2
+}
+
+range-attribute-bits = bytes .bits range-attributes-flags
+range-attributes-flags = &(bit0: 0,
+                           bit1: 1,
+                           bit2: 2,
+                           bit3: 3,
+                          )
+
+
+pcie-legacy-claims = {
+  &(eat_profile: 265) => "tag:linaro.org,2025:device-pcie-legacy#1.0.0"
+  pcie-legacy-artefacts
+  ? $$pcie-legacy-claim-extension
+}
+
+
+pcie-legacy-artefacts //= (
+  &(artefacts-text: 3805) => pcie-type-0-1-config-space-text
+  &(artefacts-bytes: 3806) => pcie-type-0-1-config-space-bytes
+)
+
+pcie-legacy-artefacts //= (
+  &(artefacts-text: 3805) => pcie-type-0-1-config-space-text
+)
+
+pcie-legacy-artefacts //= (
+  &(artefacts-bytes: 3806) => pcie-type-0-1-config-space-bytes
+)
+
+pcie-type-0-1-config-space-bytes = bytes .size 256
+
+pcie-type-0-1-config-space-text = {
+  &(vendorID: 1) => bytes .size 2
+  &(deviceID: 2) => bytes .size 2
+  ? &(command: 3) => bytes .size 2
+  ? &(status: 4) => bytes .size 2
+  ? &(revisionID: 5) => bytes .size 1
+  ? &(classCode: 6) => bytes .size 3
+  ? &(cacheLineSize: 7) => bytes .size 1
+  ? &(latencyTimer: 8) => bytes .size 1
+  ? &(headerType: 9) => bytes .size 1
+  ? &(BITS: 10) => bytes .size 1
+}

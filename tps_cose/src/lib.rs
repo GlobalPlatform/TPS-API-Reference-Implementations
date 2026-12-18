@@ -242,7 +242,15 @@ impl EncryptAlgorithm {
 ///
 /// # Examples
 ///
-/// See [`crate::crypto::ring::Es256Signer`] for a concrete implementation.
+// `crypto` only exists under the `ring` feature, so the link only resolves there.
+#[cfg_attr(
+    feature = "ring",
+    doc = "See [`crate::crypto::ring::Es256Signer`] for a concrete implementation."
+)]
+#[cfg_attr(
+    not(feature = "ring"),
+    doc = "Build with the `ring` feature for a concrete implementation, `crypto::ring::Es256Signer`."
+)]
 pub trait Signer {
     /// Return the algorithm this signer uses.
     #[must_use]

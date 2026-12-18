@@ -739,7 +739,7 @@ impl HexView {
     /// Typing.
     ///
     /// Modified keystrokes are left alone: every one of them belongs to an action binding in
-    /// [`crate::actions`], and claiming `ctrl-s` here would swallow `Save`. Plain `shift` is not a
+    /// [`crate::actions`](mod@crate::actions), and claiming `ctrl-s` here would swallow `Save`. Plain `shift` is not a
     /// modifier in that sense — it is how capital letters are typed into the ASCII gutter.
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;

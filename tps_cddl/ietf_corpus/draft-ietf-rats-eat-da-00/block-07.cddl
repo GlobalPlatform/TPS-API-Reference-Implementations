@@ -1,0 +1,40 @@
+
+tdisp-device-interface-report = non-empty<{
+  ? &(interface-info: 1) => interface-info-bits
+  ? &(msi-x-message-control: 2) => bytes .size 2
+  ? &(lnr-control: 3) => bytes .size 2
+  ? &(tph-control: 4) => bytes .size 4
+  ? &(mmio-ranges: 5) => mmio-ranges
+  ? &(device-specific-info: 6) => bytes
+}>
+
+interface-info-bits = bytes .bits interface-info-flags
+interface-info-flags = &(bit0: 0,
+                         bit1: 1,
+                         bit2: 2,
+                         bit3: 3,
+                         bit4: 4,
+                         bit5: 5,
+                        )
+
+mmio-ranges = {
+  + &(mmio-range: 1) => mmio-range
+}
+
+mmio-range = {
+  &(first-4k-page: 1) => bytes .size 8
+  &(number-of-4k-pages: 2) => bytes .size 4
+  &(attributes: 3) => range-attributes
+}
+
+range-attributes = {
+  &(range-attribute-bits: 1) => range-attribute-bits
+  &(range-attribute-range-id: 2) => bytes .size 2
+}
+
+range-attribute-bits = bytes .bits range-attributes-flags
+range-attributes-flags = &(bit0: 0,
+                           bit1: 1,
+                           bit2: 2,
+                           bit3: 3,
+                          )

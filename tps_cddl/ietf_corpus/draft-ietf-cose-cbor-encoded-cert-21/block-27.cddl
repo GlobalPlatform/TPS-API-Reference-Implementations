@@ -1,0 +1,6 @@
+
+PrivateKeyPossessionStatement = [
+  issuer: Name,
+  certificateSerialNumber: CertificateSerialNumber,
+  cert: C509CertData / null,
+]

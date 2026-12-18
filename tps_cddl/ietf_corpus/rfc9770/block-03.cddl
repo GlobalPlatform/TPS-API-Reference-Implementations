@@ -1,0 +1,5 @@
+
+token_hash = bytes
+trl_patch = [* token_hash]
+diff_entry = [removed: trl_patch, added: trl_patch]
+diff_set_value = [* diff_entry]

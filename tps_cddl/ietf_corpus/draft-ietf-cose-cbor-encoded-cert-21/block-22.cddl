@@ -1,0 +1,6 @@
+
+C509PrivateKey = [
+   C509PrivateKeyType: int,
+   subjectPrivateKeyAlgorithm: AlgorithmIdentifier,
+   subjectPrivateKey: any,
+]

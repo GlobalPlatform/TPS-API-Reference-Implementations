@@ -1,0 +1,2 @@
+
+discovery-message = [M_DISCOVERY, session-id, initiator, objective]

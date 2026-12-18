@@ -20,7 +20,7 @@
 //!
 //! # Fallible and infallible entry points
 //!
-//! [`parse`] and [`validate`] return a [`Result`](crate::Result), for a caller that wants to stop.
+//! [`parse`] and [`validate`] return a [`Result`], for a caller that wants to stop.
 //! [`check`] never fails: it returns whatever diagnostics it found, which is what an editor wants
 //! while the user is mid-keystroke and the document is usually invalid. [`check_chain`] is the
 //! same for a whole `;# include` chain, and additionally attributes every diagnostic to the file
@@ -126,7 +126,7 @@ pub struct Check {
 /// Never fails. A tokenize or parse error yields `cddl: None` and exactly one error diagnostic,
 /// positioned at the offending byte range. A parser *panic* -- which `build_cddl` documents as
 /// possible on malformed-but-grammatical input -- likewise yields one error diagnostic, over the
-/// whole source; see [`guarded`].
+/// whole source; see `guarded`.
 pub fn check(source: &str, config: &Config) -> Check {
     let tokens = match lex(source) {
         Ok(tokens) => tokens,
@@ -168,7 +168,7 @@ pub fn check(source: &str, config: &Config) -> Check {
 /// Tokenize `source`, reporting a failure as a diagnostic.
 ///
 /// Deliberately does not parse. [`build_cddl`] is documented to *panic* on
-/// malformed-but-grammatical input, and while [`guarded`] stops that killing the process, a
+/// malformed-but-grammatical input, and while `guarded` stops that killing the process, a
 /// per-keystroke path should not be provoking it dozens of times a minute. Lexing is fallible,
 /// cheap, and catches the syntax errors a user actually types.
 pub fn lex_check(source: &str) -> Option<Diagnostic> {

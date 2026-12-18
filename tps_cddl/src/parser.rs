@@ -501,7 +501,16 @@ fn build_memberkey(pair: Pair<'_, Rule>, depth: u32) -> Result<MemberKey, ParseE
 
     if src.trim_end().ends_with("=>") {
         let t1 = build_type1(pairs[0].clone(), depth + 1)?;
-        let cut = src.contains('^');
+        // RFC 8610's ABNF is `memberkey = type1 S ["^" S] "=>"`, so the `^` is
+        // the cut operator only immediately before the `=>`. Searching the
+        // whole member key's text also finds a `^` inside the key type itself —
+        // a `.regexp` anchor being the realistic case — and both `cbor_check`
+        // and `ir::lower` act on this flag, so a spurious cut turns a matching
+        // map into a mismatch.
+        let cut = src
+            .trim_end()
+            .strip_suffix("=>")
+            .is_some_and(|before| before.trim_end().ends_with('^'));
         Ok(MemberKey::Type {
             key: Box::new(t1),
             cut,
@@ -897,6 +906,42 @@ mod tests {
         } else {
             panic!("expected type rule");
         }
+    }
+
+    /// The cut flag of the first entry of `x = { <entry> }`.
+    fn first_entry_cut(src: &str) -> bool {
+        let cddl = parse(src);
+        let RuleBody::Type(t) = &cddl.rules[0].body else {
+            panic!("expected a type rule");
+        };
+        let Type2::Map(group) = &t.choices[0].base else {
+            panic!("expected a map");
+        };
+        match group.choices[0].entries[0]
+            .key
+            .as_ref()
+            .expect("expected a member key")
+        {
+            MemberKey::Type { cut, .. } => *cut,
+            other => panic!("expected a `=>` key, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_caret_before_the_arrow_is_the_cut_operator() {
+        assert!(first_entry_cut("x = { tstr ^ => int }"));
+        assert!(first_entry_cut("x = { tstr^=> int }"));
+    }
+
+    #[test]
+    fn a_caret_inside_the_key_type_is_not_the_cut_operator() {
+        // RFC 8610's ABNF puts the `^` immediately before the `=>`. A `^` in
+        // the key type's own text — a `.regexp` anchor, or a literal — is not
+        // one, and reading it as one makes `cbor_check` and `ir::interp` lock
+        // the pair into an entry whose value type may well reject it.
+        assert!(!first_entry_cut(r#"x = { tstr .regexp "^a" => int }"#));
+        assert!(!first_entry_cut(r#"x = { "a^b" => int }"#));
+        assert!(!first_entry_cut("x = { tstr => int }"));
     }
 
     #[test]

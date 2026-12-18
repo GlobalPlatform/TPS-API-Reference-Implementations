@@ -1,0 +1,2 @@
+value = tstr / binary-value / numeric / bool
+numeric = number / decfrac

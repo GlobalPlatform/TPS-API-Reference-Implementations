@@ -1,0 +1,15 @@
+
+Nested-Token = CBOR-Nested-Token
+
+CBOR-Nested-Token =
+    JSON-Token-Inside-CBOR-Token /
+    CBOR-Token-Inside-CBOR-Token
+
+CBOR-Token-Inside-CBOR-Token = bstr .cbor $CBOR-Tagged-Token
+
+JSON-Token-Inside-CBOR-Token = tstr
+
+$$Claims-Set-Claims //= (submods-label => { + text => Submodule })
+
+Submodule = Claims-Set / CBOR-Nested-Token /
+            Detached-Submodule-Digest

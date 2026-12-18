@@ -1,0 +1,7 @@
+
+$$Claims-Set-Claims //= (sw-version-label => sw-version-type)
+
+sw-version-type = [
+    version:  tstr
+    ? scheme:  $version-scheme
+]

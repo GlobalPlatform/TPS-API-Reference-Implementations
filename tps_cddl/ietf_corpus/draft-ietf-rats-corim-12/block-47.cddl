@@ -1,0 +1,14 @@
+
+conditional-endorsement-series-triple-record = [
+  common-condition: [
+    environment: environment-map
+    claims-list: [ * measurement-map ]
+    ? authorized-by: [ + $crypto-key-type-choice ]
+  ]
+  series: [ + conditional-series-record ]
+]
+
+conditional-series-record = [
+  condition: [ + measurement-map]
+  addition: [ + measurement-map ]
+]

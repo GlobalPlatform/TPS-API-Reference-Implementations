@@ -1,0 +1,8 @@
+Triggerspec = { ; see Section 5.2.1
+  type: Trigger-Type
+  ? metadata.urls: [* URI]
+  ? content.urls: [* URI]
+  ? content.ccid: [* Ccid]
+  ? metadata.patterns: [* Pattern-Match]
+  ? content.patterns: [* Pattern-Match]
+}

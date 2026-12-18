@@ -1,0 +1,13 @@
+; A hint indicates whether the collection method will always omit
+; the item from the file.
+StorageHints = {
+    query-response-hints           => QueryResponseHints,
+    query-response-signature-hints =>
+        QueryResponseSignatureHints,
+    rr-hints                       => RRHints,
+    other-data-hints               => OtherDataHints,
+}
+query-response-hints           = 0
+query-response-signature-hints = 1
+rr-hints                       = 2
+other-data-hints               = 3

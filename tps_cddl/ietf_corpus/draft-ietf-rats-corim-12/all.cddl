@@ -1,0 +1,724 @@
+
+corim = concise-rim-type-choice
+
+concise-rim-type-choice /= tagged-unsigned-corim-map
+concise-rim-type-choice /= signed-corim
+
+
+corim-map = {
+  &(id: 0) => $corim-id-type-choice
+  &(tags: 1) => [ + $concise-tag-type-choice ]
+  ? &(dependent-rims: 2) => [ + corim-locator-map ]
+  ? &(profile: 3) => $profile-type-choice
+  ? &(rim-validity: 4) => validity-map
+  ? &(entities: 5) => [ + corim-entity-map ]
+  * $$corim-map-extension
+}
+unsigned-corim-map = corim-map
+
+
+tagged-unsigned-corim-map = #6.501(unsigned-corim-map)
+
+
+$corim-id-type-choice /= tstr
+$corim-id-type-choice /= uuid-type
+
+
+$concise-tag-type-choice /= tagged-concise-swid-tag
+$concise-tag-type-choice /= tagged-concise-mid-tag
+$concise-tag-type-choice /= tagged-concise-tl-tag
+
+
+;# import measured-component as eatmc
+
+corim-locator-map = {
+  &(href: 0) => uri / [ + uri ]
+  ? &(thumbprint: 1) => eatmc.digest / [ + eatmc.digest ]
+}
+
+
+$profile-type-choice /= uri
+$profile-type-choice /= tagged-oid-type
+
+
+corim-entity-map =
+  entity-map<$corim-role-type-choice, $$corim-entity-map-extension>
+
+$corim-role-type-choice /= &(manifest-creator: 1)
+$corim-role-type-choice /= &(manifest-signer: 2)
+
+
+signed-corim = #6.18(COSE-Sign1-corim) / #6.98(COSE-Sign-corim)
+
+
+COSE-Sign1-corim = [
+  protected: bstr .cbor protected-corim-header-map
+  unprotected: unprotected-corim-header-map
+  payload: bstr .cbor tagged-unsigned-corim-map /
+                      hash-envelope-digest /
+                      nil
+  signature: bstr
+]
+
+hash-envelope-digest = bstr
+
+
+; protected corim header map needs to contain at least one of
+; corim-meta (8) or CWT-Claims (15)
+
+protected-corim-header-map = protected-corim-header-map-inline /
+                             protected-corim-header-map-hash-envelope
+
+protected-corim-header-map-inline = {
+  &(alg: 1) => int
+  &(content-type: 3) => "application/rim+cbor"
+  meta-group
+  * cose-label => cose-value
+}
+
+protected-corim-header-map-hash-envelope = {
+  &(alg: 1) => int,
+  &(payload_hash_alg: 258) => int
+  &(payload_preimage_content_type: 259) => "application/rim+cbor"
+  ? &(payload_location: 260) => tstr
+  meta-group
+  * cose-label => cose-value
+}
+
+meta-group = ((
+  corim-meta-identity,
+  ? cwt-claims-identity,
+) // cwt-claims-identity)
+
+corim-meta-identity = (&(corim-meta: 8) => bstr .cbor corim-meta-map)
+cwt-claims-identity = (&(CWT-Claims: 15) => cwt-claims)
+
+
+corim-meta-map = {
+  &(signer: 0) => corim-signer-map
+  ? &(signature-validity: 1) => validity-map
+}
+
+
+corim-signer-map = {
+  &(signer-name: 0) => $entity-name-type-choice
+  ? &(signer-uri: 1) => uri
+  * $$corim-signer-map-extension
+}
+
+
+unprotected-corim-header-map = {
+  * cose-label => cose-value
+}
+
+
+COSE-Sign-corim = [
+  protected: bstr .cbor protected-corim-header-map
+  unprotected: unprotected-corim-header-map
+  payload: bstr .cbor tagged-unsigned-corim-map /
+                      hash-envelope-digest /
+                      nil
+  signature: [+ signature-structure]
+]
+
+
+signature-structure = [
+  protected: bstr .cbor protected-corim-header-map
+  unprotected: unprotected-corim-header-map
+  signature: bstr
+]
+
+
+corim-cbor-collection = {
+  "__cmwc_t" => "tag:ietf.org,2026:corim",
+  + cmw-label => [rim-cbor-content-format, bytes .cbor tagged-unsigned-corim-map]
+}
+cmw-label = text / int
+
+; RFC Editor: replace 65000 with the CoAP Content-Format ID assigned to
+; application/rim+cbor (TBD1), here and in the example, and remove this note.
+rim-cbor-content-format = 65000
+
+
+concise-mid-tag = {
+  ? &(language: 0) => text
+  &(tag-identity: 1) => tag-identity-map
+  ? &(entities: 2) => [ + comid-entity-map ]
+  ? &(linked-tags: 3) => [ + linked-tag-map ]
+  &(triples: 4) => triples-map
+  * $$concise-mid-tag-extension
+}
+
+
+tag-identity-map = {
+  &(tag-id: 0) => $tag-id-type-choice
+  ? &(tag-version: 1) => tag-version-type
+}
+
+
+$tag-id-type-choice /= tstr
+$tag-id-type-choice /= uuid-type
+
+
+tag-version-type = uint
+
+
+comid-entity-map =
+  entity-map<$comid-role-type-choice, $$comid-entity-map-extension>
+
+
+$comid-role-type-choice /= &(tag-creator: 0)
+$comid-role-type-choice /= &(creator: 1)
+$comid-role-type-choice /= &(maintainer: 2)
+
+
+linked-tag-map = {
+  &(linked-tag-id: 0) => $tag-id-type-choice
+  &(tag-rel: 1) => $tag-rel-type-choice
+}
+
+
+$tag-rel-type-choice /= &(supplements: 0)
+$tag-rel-type-choice /= &(replaces: 1)
+
+
+triples-map = non-empty<{
+  ? &(reference-triples: 0) =>
+    [ + reference-triple-record ]
+  ? &(endorsed-triples: 1) =>
+    [ + endorsed-triple-record ]
+  ? &(identity-triples: 2) =>
+    [ + identity-triple-record ]
+  ? &(attest-key-triples: 3) =>
+    [ + attest-key-triple-record ]
+  ? &(dependency-triples: 4) =>
+    [ + trust-dependency-triple-record ]
+  ? &(membership-triples: 5) =>
+    [ + domain-membership-triple-record ]
+  ? &(coswid-triples: 6) =>
+    [ + coswid-triple-record ]
+  ? &(conditional-endorsement-series-triples: 8) =>
+    [ + conditional-endorsement-series-triple-record ]
+  ? &(conditional-endorsement-triples: 10) =>
+    [ + conditional-endorsement-triple-record ]
+  * $$triples-map-extension
+}>
+
+
+environment-map = non-empty<{
+  ? &(class: 0) => class-map
+  ? &(instance: 1) => $instance-id-type-choice
+  ? &(group: 2) => $group-id-type-choice
+}>
+
+
+class-map = non-empty<{
+  ? &(class-id: 0) => $class-id-type-choice
+  ? &(vendor: 1) => tstr
+  ? &(model: 2) => tstr
+  ? &(layer: 3) => uint
+  ? &(index: 4) => uint
+}>
+
+$class-id-type-choice /= tagged-oid-type
+$class-id-type-choice /= tagged-uuid-type
+$class-id-type-choice /= tagged-bytes
+
+
+$instance-id-type-choice /= tagged-ueid-type
+$instance-id-type-choice /= tagged-uuid-type
+$instance-id-type-choice /= tagged-bytes
+$instance-id-type-choice /= tagged-pkix-base64-key-type
+$instance-id-type-choice /= tagged-pkix-base64-cert-type
+$instance-id-type-choice /= tagged-cose-key-type
+$instance-id-type-choice /= tagged-key-thumbprint-type
+$instance-id-type-choice /= tagged-cert-thumbprint-type
+$instance-id-type-choice /= tagged-pkix-asn1der-cert-type
+
+
+$group-id-type-choice /= tagged-uuid-type
+$group-id-type-choice /= tagged-bytes
+
+
+measurement-map = {
+  ? &(mkey: 0) => $measured-element-type-choice
+  &(mval: 1) => measurement-values-map
+  ? &(authorized-by: 2) => [ + $crypto-key-type-choice ]
+}
+
+
+$measured-element-type-choice /= tagged-oid-type
+$measured-element-type-choice /= tagged-uuid-type
+$measured-element-type-choice /= uint
+$measured-element-type-choice /= tstr
+
+
+measurement-values-map = non-empty<{
+  ? &(version: 0) => version-map
+  ? &(svn: 1) => svn-type-choice
+  ? &(digests: 2) => digests-type
+  ? &(flags: 3) => flags-map
+  ? (
+      &(raw-value: 4) => $raw-value-type-choice,
+      ? &(raw-value-mask-DEPRECATED: 5) => raw-value-mask-type
+    )
+  ? &(mac-addr: 6) => mac-addr-type-choice
+  ? &(ip-addr: 7) => ip-addr-type-choice
+  ? &(serial-number: 8) => text
+  ? &(ueid: 9) => ueid-type
+  ? &(uuid: 10) => uuid-type
+  ? &(name: 11) => text
+  ? &(cryptokeys: 13) => [ + $crypto-key-type-choice ]
+  ? &(integrity-registers: 14) => integrity-registers
+  ? &(int-range: 15) => int-range-type-choice
+  ? &(bool: 16) => bool-matcher
+  ? &(integer: 17) => integer-matcher
+  ? &(text: 18) => text-matcher
+  ? &(bytes: 19) => bytes-matcher
+  ? &(float: 20) => float-matcher
+  * $$measurement-values-map-extension
+}>
+
+
+;# import rfc9393 as coswid
+
+version-map = {
+  &(version: 0) => text
+  ? &(version-scheme: 1) => coswid.$version-scheme
+}
+
+
+$version-scheme /= &(multipartnumeric: 1)
+$version-scheme /= &(multipartnumeric-suffix: 2)
+$version-scheme /= &(alphanumeric: 3)
+$version-scheme /= &(decimal: 4)
+$version-scheme /= &(binary: 5)
+$version-scheme /= &(semver: 16384)
+$version-scheme /= int / text
+
+
+svn-type = uint
+svn = svn-type
+min-svn = svn-type
+tagged-svn = #6.552(svn)
+tagged-min-svn = #6.553(min-svn)
+svn-type-choice = svn / tagged-svn / tagged-min-svn
+
+
+flags-map = non-empty<{
+  ? &(is-configured: 0) => bool
+  ? &(is-secure: 1) => bool
+  ? &(is-recovery: 2) => bool
+  ? &(is-debug: 3) => bool
+  ? &(is-replay-protected: 4) => bool
+  ? &(is-integrity-protected: 5) => bool
+  ? &(is-runtime-meas: 6) => bool
+  ? &(is-immutable: 7) => bool
+  ? &(is-tcb: 8) => bool
+  ? &(is-confidentiality-protected: 9) => bool
+  ? &(is-runtime-updatable: 10) => bool
+  * $$flags-map-extension
+}>
+
+
+$raw-value-type-choice /= tagged-bytes
+$raw-value-type-choice /= tagged-masked-raw-value
+
+raw-value-mask-type = bytes
+tagged-masked-raw-value = #6.563([
+  value: bytes
+  mask : bytes
+])
+
+
+mac-addr-type-choice = eui48-addr-type / eui64-addr-type
+eui48-addr-type = bytes .size 6
+eui64-addr-type = bytes .size 8
+
+;# import rfc9164 as cbor-ip
+
+ip-addr-type-choice /= cbor-ip.ipv4-address
+ip-addr-type-choice /= cbor-ip.ipv6-address
+
+
+;# import measured-component as eatmc
+
+$crypto-key-type-choice /= tagged-pkix-base64-key-type
+$crypto-key-type-choice /= tagged-pkix-base64-cert-type
+$crypto-key-type-choice /= tagged-pkix-base64-cert-path-type
+$crypto-key-type-choice /= tagged-cose-key-type
+$crypto-key-type-choice /= tagged-pkix-asn1der-cert-type
+$crypto-key-type-choice /= tagged-key-thumbprint-type
+$crypto-key-type-choice /= tagged-cert-thumbprint-type
+$crypto-key-type-choice /= tagged-cert-path-thumbprint-type
+$crypto-key-type-choice /= tagged-bytes
+tagged-pkix-base64-key-type = #6.554(tstr)
+tagged-pkix-base64-cert-type = #6.555(tstr)
+tagged-pkix-base64-cert-path-type = #6.556(tstr)
+tagged-key-thumbprint-type = #6.557(eatmc.digest)
+tagged-cose-key-type = #6.558(COSE_Key)
+tagged-cert-thumbprint-type = #6.559(eatmc.digest)
+tagged-cert-path-thumbprint-type = #6.561(eatmc.digest)
+tagged-pkix-asn1der-cert-type = #6.562(bstr)
+
+
+integrity-register-id-type-choice = uint / text
+
+integrity-registers = {
+  + integrity-register-id-type-choice => digests-type
+}
+
+
+int-range-type-choice = int / tagged-int-range
+int-range = [min: int / negative-inf, max: int / positive-inf]
+tagged-int-range = #6.564(int-range)
+positive-inf = null
+negative-inf = null
+
+
+; Set match: target value must equal one of the listed alternatives (two or more)
+tagged-integer-set = #6.566([2* int])
+tagged-float-set = #6.566([2* float])
+tagged-text-set = #6.566([2* text])
+tagged-bytes-set = #6.566([2* bytes])
+
+; Range match: target value must lie within the inclusive [min, max] interval
+; null means unbounded.  Defined for numeric types only.
+tagged-integer-range = #6.565([int / null, int / null])
+tagged-float-range = #6.565([float / null, float / null])
+
+; Composed matchers: the bare type means exact match
+bool-matcher = bool
+integer-matcher = int / tagged-integer-range / tagged-integer-set
+float-matcher = float / tagged-float-range / tagged-float-set
+text-matcher = text / tagged-text-set
+bytes-matcher = bytes / tagged-bytes-set
+
+
+reference-triple-record = [
+  ref-env: environment-map
+  ref-claims: [ + measurement-map ]
+]
+
+
+endorsed-triple-record = [
+  condition: environment-map
+  endorsement: [ + measurement-map ]
+]
+
+
+conditional-endorsement-triple-record = [
+  conditions: [ + stateful-environment-record ]
+  endorsements: [ + endorsed-triple-record ]
+]
+
+stateful-environment-record = [
+  environment: environment-map,
+  claims-list: [ + measurement-map ]
+]
+
+
+conditional-endorsement-series-triple-record = [
+  common-condition: [
+    environment: environment-map
+    claims-list: [ * measurement-map ]
+    ? authorized-by: [ + $crypto-key-type-choice ]
+  ]
+  series: [ + conditional-series-record ]
+]
+
+conditional-series-record = [
+  condition: [ + measurement-map]
+  addition: [ + measurement-map ]
+]
+
+
+identity-triple-record = [
+  environment: environment-map
+  key-list: [ + $crypto-key-type-choice ]
+  ? conditions: non-empty<{
+    ? &(mkey: 0) => $measured-element-type-choice,
+    ? &(authorized-by: 1) => [ + $crypto-key-type-choice ]
+  }>
+]
+
+
+attest-key-triple-record = [
+  environment: environment-map
+  key-list: [ + $crypto-key-type-choice ]
+  ? conditions: non-empty< {
+    ? &(mkey: 0) => $measured-element-type-choice,
+    ? &(authorized-by: 1) => [ + $crypto-key-type-choice ]
+  }>
+]
+
+
+domain-type = environment-map
+
+
+domain-membership-triple-record = [
+  domain-id: domain-type
+  members: [ +  domain-type ]
+]
+
+
+trust-dependency-triple-record = [
+  domain-id: domain-type
+  trustees: [ + domain-type ]
+]
+
+
+;# import rfc9393 as coswid
+
+coswid-triple-record = [
+  environment-map
+  [ + coswid.tag-id ]
+]
+
+
+concise-tl-tag = {
+  &(tag-identity: 0) => tag-identity-map
+  &(tags-list: 1) => [ + tag-identity-map ],
+  &(tl-validity: 2) => validity-map
+}
+
+
+non-empty<M> = (M) .and ({ + any => any })
+
+
+entity-map<role-type-choice, extension-socket> = {
+  &(entity-name: 0) => $entity-name-type-choice
+  ? &(reg-id: 1) => uri
+  &(role: 2) => [ + role-type-choice ]
+  * extension-socket
+}
+
+$entity-name-type-choice /= text
+
+
+validity-map = {
+  ? &(not-before: 0) => time
+  &(not-after: 1) => time
+}
+
+
+uuid-type = bytes .size 16
+tagged-uuid-type = #6.37(uuid-type)
+
+
+ueid-type = bytes .size (7..33)
+tagged-ueid-type = #6.550(ueid-type)
+
+
+oid-type = bytes
+tagged-oid-type = #6.111(oid-type)
+
+
+;# import measured-component as eatmc
+
+digests-type = [ + eatmc.digest ]
+
+
+tagged-bytes = #6.560(bytes)
+
+
+ECT = E-ECT /
+      M-ECT /
+      T-ECT /
+      K-ECT
+
+
+ECT-common = (
+  ? environment: environment-map
+  ? authority: [ + $crypto-key-type-choice ]
+  ? profile: $profile-type-choice
+)
+
+
+E-ECT = {
+  ECT-common
+  ? element-list: [ + element-map ]
+  ? cmtype: cm-type
+}
+
+element-map = {
+  ? element-id: $measured-element-type-choice
+  element-claims: measurement-values-map
+}
+
+cm-type = &(
+  reference-values: 0
+  endorsements: 1
+  evidence: 2
+)
+
+
+M-ECT = {
+  ECT-common
+  members: [ + environment-map ]
+}
+
+
+T-ECT = {
+  ECT-common
+  trustees: [ + environment-map ]
+}
+
+
+K-ECT = {
+  ECT-common
+  ? key-id: $measured-element-type-choice
+  ? key-list: [ + $crypto-key-type-choice ]
+  ? key-type: key-type
+}
+
+key-type = &(
+  attest-key: 0
+  identity-key: 1
+)
+
+
+ae = [ + ae-item ]
+
+ae-item = {
+  addition: Evidence-addition-ECT
+}
+
+
+Evidence-addition-ECT = ({
+  environment: environment-map
+  element-list: [ + element-map ]
+  authority: [ + $crypto-key-type-choice ]
+  cmtype: 2
+  ? profile: $profile-type-choice
+}) .within E-ECT
+
+
+rv = [ + rv-item ]
+
+rv-item = {
+  condition: Reference-Value-condition-ECT
+  addition: Reference-Value-addition-ECT
+}
+
+
+Reference-Value-condition-ECT = ({
+  environment: environment-map
+  element-list: [ + element-map ]
+  ? authority: [ + $crypto-key-type-choice ]
+}) .within E-ECT
+
+
+Reference-Value-addition-ECT = ({
+  environment: environment-map
+  ? element-list: [ + element-map ]
+  authority: [ + $crypto-key-type-choice ]
+  cmtype: 0
+  ? profile: $profile-type-choice
+}) .within E-ECT
+
+
+ev = [ + ev-item ]
+
+ev-item = {
+  condition: [ + Endorsement-condition-ECT ]
+  addition: [ + Endorsement-addition-ECT ]
+}
+
+
+evs = [ + evs-item ]
+
+evs-item = {
+  series: [ + series-item ]
+}
+
+series-item = [
+  condition: [ + Endorsement-condition-ECT ]
+  addition: [ + Endorsement-addition-ECT ]
+]
+
+
+Endorsement-condition-ECT = ({
+  environment: environment-map
+  ? element-list: [ + element-map ]
+  ? authority: [ + $crypto-key-type-choice ]
+}) .within E-ECT
+
+
+Endorsement-addition-ECT = ({
+  environment: environment-map
+  element-list: [ + element-map ]
+  authority: [ + $crypto-key-type-choice ]
+  cmtype: 1
+  ? profile: $profile-type-choice
+}) .within E-ECT
+
+
+keys = [ + key-item ]
+
+key-item = {
+  ? condition: Key-condition-ECT
+  addition: Key-addition-ECT
+}
+
+
+dm = [ + domain-item ]
+
+
+domain-item = {
+  condition: Domain-condition-ECT
+  addition: Domain-addition-ECT
+}
+
+
+Domain-condition-ECT = ({
+  members: [ + environment-map ]
+  authority: [ + $crypto-key-type-choice ]
+  ? profile: $profile-type-choice
+}) .within M-ECT
+
+
+Domain-addition-ECT = ({
+  environment: environment-map
+  authority: [ + $crypto-key-type-choice ]
+  ? profile: $profile-type-choice
+  members: [ + environment-map ]
+}) .within M-ECT
+
+
+td = [ + td-item ]
+
+
+td-item = {
+  condition: Trust-Dependency-condition-ECT
+  addition: Trust-Dependency-addition-ECT
+}
+
+
+Trust-Dependency-condition-ECT = ({
+  environment: environment-map
+  authority: [ + $crypto-key-type-choice ]
+  ? profile: $profile-type-choice
+  trustees: [ + environment-map ]
+}) .within T-ECT
+
+
+Trust-Dependency-addition-ECT = ({
+  environment: environment-map
+  authority: [ + $crypto-key-type-choice ]
+  ? profile: $profile-type-choice
+  trustees: [ + environment-map ]
+}) .within T-ECT
+
+
+ACS = [ + ECT ]
+
+
+StagingArea = [
+  ? rv,
+  ? ev,
+  ? evs,
+  ? keys,
+  ? dm,
+  ? dd,
+]

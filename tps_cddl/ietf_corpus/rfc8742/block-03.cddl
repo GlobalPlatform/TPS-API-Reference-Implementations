@@ -1,0 +1,5 @@
+; This defines an array of CBOR byte strings, the elements of which
+; are to be used in a CBOR Sequence:
+my-sequence = [* my-element]
+my-element = bytes .cbor my-element-structure
+my-element-structure = my-foo / my-bar

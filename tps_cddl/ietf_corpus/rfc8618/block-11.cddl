@@ -1,0 +1,4 @@
+OtherDataHintValues = &(
+    malformed-messages   : 0,
+    address-event-counts : 1,
+)

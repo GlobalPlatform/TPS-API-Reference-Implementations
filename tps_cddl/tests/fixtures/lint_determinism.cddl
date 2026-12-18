@@ -1,0 +1,11 @@
+;***************************************************************************************************
+; Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries
+; SPDX-License-Identifier: MIT
+;**************************************************************************************************/
+; One map per determinism verdict, so the lint's four outcomes are all reachable
+; from one fixture.
+
+clean = { 1 => tstr, "b" => uint, ? 3 => bool }
+pass_through = { 1 => any }
+runtime_sort = { * tstr => uint }
+mixed_keys = { 1 => tstr, * tstr => uint }

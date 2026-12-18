@@ -1,0 +1,6 @@
+ResponseProcessingData = {
+    ? bailiwick-index  => uint,
+    ? processing-flags => ResponseProcessingFlags,
+}
+bailiwick-index = 0
+processing-flags = 1

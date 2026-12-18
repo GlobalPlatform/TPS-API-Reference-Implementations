@@ -1,0 +1,15 @@
+
+$$Claims-Set-Claims //= ( debug-status-label => debug-status-type )
+
+debug-status-type = ds-enabled /
+                    disabled /
+                    disabled-since-boot /
+                    disabled-permanently /
+                    disabled-fully-and-permanently
+
+ds-enabled                     = JC< "enabled", 0 >
+disabled                       = JC< "disabled", 1 >
+disabled-since-boot            = JC< "disabled-since-boot", 2 >
+disabled-permanently           = JC< "disabled-permanently", 3 >
+disabled-fully-and-permanently =
+                       JC< "disabled-fully-and-permanently", 4 >

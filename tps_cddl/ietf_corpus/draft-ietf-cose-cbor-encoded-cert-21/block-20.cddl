@@ -1,0 +1,3 @@
+
+ASIdOrRange = uint / [min:uint, max:uint]
+ASIdentifiers = [ + ASIdOrRange ] / null

@@ -1,0 +1,13 @@
+
+dat = {
+  &(eat_profile: 265) => "tag:linaro.org,2025:device#1.0.0"
+  &(eat_nonce: 10) => bytes .size (8..64)
+  &(eat_submods: 266) => {
+    + device-name => $device-claims-set
+  }
+}
+
+device-name = text
+
+$device-claims-set /= spdm-claims
+$device-claims-set /= pcie-legacy-claims

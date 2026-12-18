@@ -3,7 +3,7 @@
 
 [package]
 name = "tps_client_api"
-version = "0.10.0"
+version = "0.10.2"
 edition = "2024"
 authors = ["Jeremy O'Donoghue <quic_jodonogh@quicinc.com>", "Jeremy O'Donoghue <jodonogh@qti.qualcomm.com>"]
 license = "MIT"

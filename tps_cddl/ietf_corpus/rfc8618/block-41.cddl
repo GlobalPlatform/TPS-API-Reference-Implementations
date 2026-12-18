@@ -1,0 +1,10 @@
+QueryResponseExtended = {
+    ? question-index   => uint,       ; Index of QuestionList
+    ? answer-index     => uint,       ; Index of RRList
+    ? authority-index  => uint,
+    ? additional-index => uint,
+}
+question-index   = 0
+answer-index     = 1
+authority-index  = 2
+additional-index = 3

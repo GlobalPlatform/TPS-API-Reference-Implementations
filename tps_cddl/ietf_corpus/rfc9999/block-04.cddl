@@ -1,0 +1,4 @@
+
+tag-cm-cbor<tn, fmt> = #6.<tn>(bytes .cbor fmt)
+
+tag-cm-data<tn> = #6.<tn>(bytes)

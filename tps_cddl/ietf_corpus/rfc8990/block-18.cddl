@@ -1,0 +1,3 @@
+
+uri-locator-option = [O_URI_LOCATOR, text,
+                      transport-proto / null, port-number / null]

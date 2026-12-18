@@ -1,0 +1,7 @@
+
+oid = bytes .abnfb 'oid
+oid = 1*arc
+roid = *arc
+arc = [nlsb] %x00-7f
+nlsb = %x81-ff *%x80-ff
+'

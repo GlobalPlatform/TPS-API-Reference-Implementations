@@ -1,0 +1,141 @@
+
+coserv-well-known-info = {
+  version-label => version,
+  capabilities-label => [+ capability],
+  api-endpoints-label => {+ tstr => tstr},
+  ? result-verification-key-label => eat.JC<jwk.JWK_Set, cose.COSE_KeySet>,
+}
+version-label = eat.JC<"version", 1>
+capabilities-label = eat.JC<"capabilities", 2>
+api-endpoints-label = eat.JC<"api-endpoints", 3>
+result-verification-key-label = eat.JC<"result-verification-key", 4>
+version = tstr
+capability = {
+  media-type-label => cmw.media-type,
+  artifact-support-label => artifact-support,
+}
+media-type-label = eat.JC<"media-type", 1>
+artifact-support-label = eat.JC<"artifact-support", 2>
+non-empty-array<M> = M .and ([+ any])
+artifact-support = non-empty-array<[
+    ? "source",
+    ? "collected",
+    ? "rims",
+]>
+cmw.start = cmw.cmw
+cmw.cmw = cmw.json-cmw / cmw.cbor-cmw
+cmw.json-cmw = cmw.json-record / cmw.json-collection
+cmw.cbor-cmw = cmw.cbor-record / cmw.cbor-collection / cmw.$cbor-tag
+cmw.json-record = [
+  type: cmw.media-type,
+  value: cmw.base64url-string,
+  ? ind: uint .bits cmw.cm-type,
+]
+cmw.cbor-record = [
+  type: cmw.coap-content-format-type / cmw.media-type,
+  value: bytes,
+  ? ind: uint .bits cmw.cm-type,
+]
+cmw.tag-cm-cbor<tn, fmt> = #6.<tn>(bytes .cbor fmt)
+cmw.tag-cm-data<tn> = #6.<tn>(bytes)
+cmw.json-collection = {
+  ? __cmwc_t: ~uri / cmw.oid,
+  + &(label: text) => cmw.json-cmw,
+}
+cmw.cbor-collection = {
+  ? __cmwc_t: ~uri / cmw.oid,
+  + &(label: int / text) => cmw.cbor-cmw,
+}
+cmw.media-type = text .abnf ("Content-Type" .cat cmw.Content-Type-ABNF)
+cmw.base64url-string = text .regexp "[A-Za-z0-9_-]+"
+cmw.coap-content-format-type = uint .size 2
+cmw.oid = text .regexp "([0-2])((\\.0)|(\\.[1-9][0-9]*))*"
+cmw.cm-type = &(
+  reference-values: 0,
+  endorsements: 1,
+  evidence: 2,
+  attestation-results: 3,
+  appraisal-policy: 4,
+)
+cmw.Content-Type-ABNF = '
+
+Content-Type   = Media-Type-Name *( *SP ";" *SP parameter )
+parameter      = token "=" ( token / quoted-string )
+
+token          = 1*tchar
+tchar          = "!" / "#" / "$" / "%" / "&" / "\'" / "*"
+               / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~"
+               / DIGIT / ALPHA
+quoted-string  = %x22 *( qdtext / quoted-pair ) %x22
+qdtext         = SP / %x21 / %x23-5B / %x5D-7E
+quoted-pair    = "\\" ( SP / VCHAR )
+
+Media-Type-Name = type-name "/" subtype-name
+
+type-name = restricted-name
+subtype-name = restricted-name
+
+restricted-name = restricted-name-first *126restricted-name-chars
+restricted-name-first  = ALPHA / DIGIT
+restricted-name-chars  = ALPHA / DIGIT / "!" / "#" /
+                         "$" / "&" / "-" / "^" / "_"
+restricted-name-chars =/ "." ; Characters before first dot always
+                             ; specify a facet name
+restricted-name-chars =/ "+" ; Characters after last plus always
+                             ; specify a structured syntax suffix
+
+DIGIT     =  %x30-39           ; 0 - 9
+POS-DIGIT =  %x31-39           ; 1 - 9
+ALPHA     =  %x41-5A / %x61-7A ; A - Z / a - z
+SP        =  %x20
+VCHAR     =  %x21-7E           ; printable ASCII (no SP)
+'
+cmw.$cbor-tag /= cmw.tag-cm-data<1668612070> / cmw.tag-cm-cbor<1668612069, cmw.my-evidence>
+cmw.my-evidence = {&(eat_nonce: 10) => bytes .size (8 .. 64)}
+jwk.JWK = {
+  "kty" => tstr,
+  ? "use" => tstr,
+  ? "key_ops" => [* tstr],
+  ? "alg" => tstr,
+  ? "kid" => tstr,
+  ? "x5u" => tstr,
+  ? "x5c" => [* jwk.bytes-b64u],
+  ? "x5t" => jwk.bytes-b64u,
+  ? "x5t#S256" => jwk.bytes-b64u,
+  ? jwk.RSA-Key-Fields,
+  ? jwk.EC-Key-Fields,
+  ? jwk.Symmetric-Key-Fields,
+}
+jwk.JWK_Set = [+ jwk.JWK]
+jwk.RSA-Key-Fields = (
+  "n" => jwk.bytes-b64u,
+  "e" => jwk.bytes-b64u,
+  ? "d" => jwk.bytes-b64u,
+  ? "p" => jwk.bytes-b64u,
+  ? "q" => jwk.bytes-b64u,
+  ? "dp" => jwk.bytes-b64u,
+  ? "dq" => jwk.bytes-b64u,
+  ? "qi" => jwk.bytes-b64u,
+  )
+jwk.EC-Key-Fields = (
+  "crv" => tstr,
+  "x" => jwk.bytes-b64u,
+  "y" => jwk.bytes-b64u,
+  ? "d" => jwk.bytes-b64u,
+  )
+jwk.Symmetric-Key-Fields = ("k" => jwk.bytes-b64u)
+jwk.bytes-b64u = tstr .b64u bytes
+eat.JC<J, C> = eat.JSON-ONLY<J> / eat.CBOR-ONLY<C>
+eat.JSON-ONLY<J> = J .feature "json"
+eat.CBOR-ONLY<C> = C .feature "cbor"
+cose.COSE_KeySet = [+ cose.COSE_Key]
+cose.COSE_Key = {
+  1 => tstr / int,
+  ? 2 => bstr,
+  ? 3 => tstr / int,
+  ? 4 => [+ tstr / int],
+  ? 5 => bstr,
+  * cose.label => cose.values,
+}
+cose.label = int / tstr
+cose.values = any

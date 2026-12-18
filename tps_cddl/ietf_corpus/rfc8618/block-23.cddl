@@ -1,0 +1,3 @@
+IPv4Address = bstr .size (0..4)
+IPv6Address = bstr .size (0..16)
+IPAddress = IPv4Address / IPv6Address

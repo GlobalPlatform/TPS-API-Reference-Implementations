@@ -1,0 +1,5 @@
+
+start = COSE_Countersignature_Tagged / Internal_Types
+
+; This is defined to make the tool quieter:
+Internal_Types = Countersign_structure / COSE_Countersignature0

@@ -1,0 +1,15 @@
+;
+; Address event data.
+;
+AddressEventCount = {
+    ae-type              => &AddressEventType,
+    ? ae-code            => uint,
+    ae-address-index     => uint,
+    ? ae-transport-flags => TransportFlags,
+    ae-count             => uint,
+}
+ae-type            = 0
+ae-code            = 1
+ae-address-index   = 2
+ae-transport-flags = 3
+ae-count           = 4

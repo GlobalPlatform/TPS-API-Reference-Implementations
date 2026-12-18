@@ -1,0 +1,3 @@
+
+token_hash = bytes
+full_set_value = [* token_hash]

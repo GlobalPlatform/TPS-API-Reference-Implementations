@@ -1,0 +1,27 @@
+
+COSE_Sign-coswid<payload> = [
+    protected: bstr .cbor protected-signed-coswid-header1,
+    unprotected: unprotected-signed-coswid-header,
+    payload: bstr .cbor payload,
+    signature: [ * COSE_Signature ],
+]
+
+protected-signed-coswid-header1 = {
+    3 => "application/swid+cbor",
+    * cose-label => cose-values,
+}
+
+protected-signature-coswid-header = {
+    1 => int,                      ; algorithm identifier
+    * cose-label => cose-values,
+}
+
+unprotected-signed-coswid-header = {
+    * cose-label => cose-values,
+}
+
+COSE_Signature =  [
+    protected: bstr .cbor protected-signature-coswid-header,
+    unprotected: unprotected-signed-coswid-header,
+    signature: bstr
+]

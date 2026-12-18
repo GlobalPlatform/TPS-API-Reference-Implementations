@@ -1,0 +1,1095 @@
+
+signed-coserv = #6.18([
+    protected: bytes .cbor signed-coserv-protected-hdr,
+    unprotected: signed-coserv-unprotected-hdr,
+    payload: bytes .cbor coserv,
+    signature: bytes,
+])
+signed-coserv-protected-hdr = {
+  1 => int,
+  3 => "application/coserv+cbor" / 10000,
+  * cose.label => cose.values,
+}
+signed-coserv-unprotected-hdr = {* cose.label => cose.values}
+cose.label = int / text
+cose.values = any
+coserv = {
+  &(profile: 0) => profile,
+  &(query: 1) => query,
+  ? &(results: 2) => results,
+}
+profile = comid.oid-type / ~uri
+query = {environment-query // rim-query}
+environment-query = (
+  &(artifact-type: 0) => artifact-type,
+  &(environment-selector: 1) => environment-selector-map,
+  &(result-type: 2) => result-type,
+  )
+rim-query = (&(rim-selector: 3) => [+ rim-selector-id])
+rim-selector-id = [
+    &(comid: 0),
+    comid.$tag-id-type-choice,
+] / [
+    &(coswid: 1),
+    coswid.tag-id,
+] / [
+    &(corim: 2),
+    corim.$corim-id-type-choice,
+]
+artifact-type = &(endorsed-values: 0) / &(trust-anchors: 1) / &(reference-values: 2) / &(domains: 3)
+result-type = &(collected-artifacts: 0) / &(source-artifacts: 1) / &(both: 2)
+results = {
+  (environment-result // rim-result),
+  &(expiry: 10) => tdate,
+}
+environment-result = (result-set // &(source-artifacts: 11) => [+ cmw.cbor-record] // (
+        result-set,
+        &(source-artifacts: 11) => [+ cmw.cbor-record],
+      ))
+rim-result = (&(rims: 5) => cmw.cbor-collection)
+result-set //= (reference-values // endorsed-values // trust-anchors // domains)
+refval-quad = {
+  &(authorities: 1) => [+ comid.$crypto-key-type-choice],
+  &(rv-triple: 2) => comid.reference-triple-record,
+}
+reference-values = (&(rvq: 0) => [* refval-quad])
+endval-quad = {
+  &(authorities: 1) => [+ comid.$crypto-key-type-choice],
+  &(ev-triple: 2) => comid.endorsed-triple-record,
+}
+cond-endval-quad = {
+  &(authorities: 1) => [+ comid.$crypto-key-type-choice],
+  &(ce-triple: 2) => comid.conditional-endorsement-triple-record,
+}
+endorsed-values = (
+  &(evq: 1) => [* endval-quad],
+  &(ceq: 2) => [* cond-endval-quad],
+  )
+ak-quad = {
+  &(authorities: 1) => [+ comid.$crypto-key-type-choice],
+  &(ak-triple: 2) => comid.attest-key-triple-record,
+}
+cots-stmt = {
+  &(authorities: 1) => [+ comid.$crypto-key-type-choice],
+  &(cots: 2) => cots,
+}
+trust-anchors = (
+  &(akq: 3) => [* ak-quad],
+  &(tas: 4) => [* cots-stmt],
+  )
+membership-quad = {
+  &(authorities: 1) => [+ comid.$crypto-key-type-choice],
+  &(membership-triple: 2) => comid.domain-membership-triple-record,
+}
+dependency-quad = {
+  &(authorities: 1) => [+ comid.$crypto-key-type-choice],
+  &(dependency-triple: 2) => comid.domain-dependency-triple-record,
+}
+domains = (
+  &(membership: 5) => [* membership-quad],
+  &(dependency: 6) => [* dependency-quad],
+  )
+cots = "TODO COTS"
+environment-selector-map = {selector}
+stateful-class = [
+  class: comid.class-map,
+  ? measurements: [+ comid.measurement-map],
+]
+selector //= (&(class: 0) => [+ stateful-class] // &(instance: 1) => [+ stateful-instance] // &(group: 2) => [+ stateful-group])
+stateful-instance = [
+  instance: comid.$instance-id-type-choice,
+  ? measurements: [+ comid.measurement-map],
+]
+stateful-group = [
+  group: comid.$group-id-type-choice,
+  ? measurements: [+ comid.measurement-map],
+]
+cmw.start = cmw.cmw
+cmw.cmw = cmw.json-cmw / cmw.cbor-cmw
+cmw.json-cmw = cmw.json-record / cmw.json-collection
+cmw.cbor-cmw = cmw.cbor-record / cmw.cbor-collection / cmw.$cbor-tag
+cmw.json-record = [
+  type: cmw.media-type,
+  value: cmw.base64url-string,
+  ? ind: uint .bits cmw.cm-type,
+]
+cmw.cbor-record = [
+  type: cmw.coap-content-format-type / cmw.media-type,
+  value: bytes,
+  ? ind: uint .bits cmw.cm-type,
+]
+cmw.tag-cm-cbor<tn, fmt> = #6.<tn>(bytes .cbor fmt)
+cmw.tag-cm-data<tn> = #6.<tn>(bytes)
+cmw.json-collection = {
+  ? __cmwc_t: ~uri / cmw.oid,
+  + &(label: text) => cmw.json-cmw,
+}
+cmw.cbor-collection = {
+  ? __cmwc_t: ~uri / cmw.oid,
+  + &(label: int / text) => cmw.cbor-cmw,
+}
+cmw.media-type = text .abnf ("Content-Type" .cat cmw.Content-Type-ABNF)
+cmw.base64url-string = text .regexp "[A-Za-z0-9_-]+"
+cmw.coap-content-format-type = uint .size 2
+cmw.oid = text .regexp "([0-2])((\\.0)|(\\.[1-9][0-9]*))*"
+cmw.cm-type = &(
+  reference-values: 0,
+  endorsements: 1,
+  evidence: 2,
+  attestation-results: 3,
+  appraisal-policy: 4,
+)
+cmw.Content-Type-ABNF = '
+
+Content-Type   = Media-Type-Name *( *SP ";" *SP parameter )
+parameter      = token "=" ( token / quoted-string )
+
+token          = 1*tchar
+tchar          = "!" / "#" / "$" / "%" / "&" / "\'" / "*"
+               / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~"
+               / DIGIT / ALPHA
+quoted-string  = %x22 *( qdtext / quoted-pair ) %x22
+qdtext         = SP / %x21 / %x23-5B / %x5D-7E
+quoted-pair    = "\\" ( SP / VCHAR )
+
+Media-Type-Name = type-name "/" subtype-name
+
+type-name = restricted-name
+subtype-name = restricted-name
+
+restricted-name = restricted-name-first *126restricted-name-chars
+restricted-name-first  = ALPHA / DIGIT
+restricted-name-chars  = ALPHA / DIGIT / "!" / "#" /
+                         "$" / "&" / "-" / "^" / "_"
+restricted-name-chars =/ "." ; Characters before first dot always
+                             ; specify a facet name
+restricted-name-chars =/ "+" ; Characters after last plus always
+                             ; specify a structured syntax suffix
+
+DIGIT     =  %x30-39           ; 0 - 9
+POS-DIGIT =  %x31-39           ; 1 - 9
+ALPHA     =  %x41-5A / %x61-7A ; A - Z / a - z
+SP        =  %x20
+VCHAR     =  %x21-7E           ; printable ASCII (no SP)
+'
+cmw.$cbor-tag /= cmw.tag-cm-data<1668612070> / cmw.tag-cm-cbor<1668612069, cmw.my-evidence>
+cmw.my-evidence = {&(eat_nonce: 10) => bytes .size (8 .. 64)}
+comid.concise-mid-tag = {
+  ? &(language: 0) => text,
+  &(tag-identity: 1) => comid.tag-identity-map,
+  ? &(entities: 2) => [+ comid.comid-entity-map],
+  ? &(linked-tags: 3) => [+ comid.linked-tag-map],
+  &(triples: 4) => comid.triples-map,
+  * $$concise-mid-tag-extension,
+}
+comid.attest-key-triple-record = [
+  environment: comid.environment-map,
+  key-list: [+ comid.$crypto-key-type-choice],
+  ? conditions: comid.non-empty<{
+            ? &(mkey: 0) => comid.$measured-element-type-choice,
+            ? &(authorized-by: 1) => [+ comid.$crypto-key-type-choice],
+}>,
+]
+comid.$class-id-type-choice /= comid.tagged-oid-type / comid.tagged-uuid-type / comid.tagged-bytes
+comid.class-map = comid.non-empty<{
+    ? &(class-id: 0) => comid.$class-id-type-choice,
+    ? &(vendor: 1) => tstr,
+    ? &(model: 2) => tstr,
+    ? &(layer: 3) => uint,
+    ? &(index: 4) => uint,
+}>
+comid.comid-entity-map = comid.entity-map<comid.$comid-role-type-choice, $$comid-entity-map-extension>
+comid.$comid-role-type-choice /= &(tag-creator: 0) / &(creator: 1) / &(maintainer: 2)
+comid.conditional-endorsement-series-triple-record = [
+  condition: comid.stateful-environment-record,
+  series: [+ comid.conditional-series-record],
+]
+comid.conditional-series-record = [
+  selection: [+ comid.measurement-map],
+  addition: [+ comid.measurement-map],
+]
+comid.COSE_Key = {
+  1 => tstr / int,
+  ? 2 => bstr,
+  ? 3 => tstr / int,
+  ? 4 => [+ tstr / int],
+  ? 5 => bstr,
+  * comid.cose-label => comid.cose-value,
+}
+comid.cose-label = int / tstr
+comid.cose-value = any
+comid.coswid-triple-record = [
+  comid.environment-map,
+  [+ comid.concise-swid-tag-id],
+]
+comid.concise-swid-tag-id = text / bstr .size 16
+comid.$crypto-key-type-choice /= comid.tagged-pkix-base64-key-type / comid.tagged-pkix-base64-cert-type / comid.tagged-pkix-base64-cert-path-type / comid.tagged-cose-key-type / comid.tagged-pkix-asn1der-cert-type / comid.tagged-key-thumbprint-type / comid.tagged-cert-thumbprint-type / comid.tagged-cert-path-thumbprint-type / comid.tagged-bytes
+comid.tagged-pkix-base64-key-type = #6.554(tstr)
+comid.tagged-pkix-base64-cert-type = #6.555(tstr)
+comid.tagged-pkix-base64-cert-path-type = #6.556(tstr)
+comid.tagged-key-thumbprint-type = #6.557(comid.digest)
+comid.tagged-cose-key-type = #6.558(comid.COSE_Key)
+comid.tagged-cert-thumbprint-type = #6.559(comid.digest)
+comid.tagged-cert-path-thumbprint-type = #6.561(comid.digest)
+comid.tagged-pkix-asn1der-cert-type = #6.562(bstr)
+comid.domain-dependency-triple-record = [
+  comid.domain-type,
+  [+ comid.domain-type],
+]
+comid.domain-membership-triple-record = [
+  domain-id: comid.domain-type,
+  members: [+ comid.domain-type],
+]
+comid.conditional-endorsement-triple-record = [
+  conditions: [+ comid.stateful-environment-record],
+  endorsements: [+ comid.endorsed-triple-record],
+]
+comid.domain-type = comid.environment-map
+comid.endorsed-triple-record = [
+  condition: comid.environment-map,
+  endorsement: [+ comid.measurement-map],
+]
+comid.entity-map<role-type-choice, extension-socket> = {
+    &(entity-name: 0) => comid.$entity-name-type-choice,
+    ? &(reg-id: 1) => uri,
+    &(role: 2) => [+ role-type-choice],
+    * extension-socket,
+}
+comid.$entity-name-type-choice /= text
+comid.environment-map = comid.non-empty<{
+    ? &(class: 0) => comid.class-map,
+    ? &(instance: 1) => comid.$instance-id-type-choice,
+    ? &(group: 2) => comid.$group-id-type-choice,
+}>
+comid.flags-map = {
+  ? &(is-configured: 0) => bool,
+  ? &(is-secure: 1) => bool,
+  ? &(is-recovery: 2) => bool,
+  ? &(is-debug: 3) => bool,
+  ? &(is-replay-protected: 4) => bool,
+  ? &(is-integrity-protected: 5) => bool,
+  ? &(is-runtime-meas: 6) => bool,
+  ? &(is-immutable: 7) => bool,
+  ? &(is-tcb: 8) => bool,
+  ? &(is-confidentiality-protected: 9) => bool,
+  * $$flags-map-extension,
+}
+comid.$group-id-type-choice /= comid.tagged-uuid-type / comid.tagged-bytes
+comid.identity-triple-record = [
+  environment: comid.environment-map,
+  key-list: [+ comid.$crypto-key-type-choice],
+  ? conditions: comid.non-empty<{
+            ? &(mkey: 0) => comid.$measured-element-type-choice,
+            ? &(authorized-by: 1) => [+ comid.$crypto-key-type-choice],
+}>,
+]
+comid.$instance-id-type-choice /= comid.tagged-ueid-type / comid.tagged-uuid-type / comid.tagged-bytes / comid.tagged-pkix-base64-key-type / comid.tagged-pkix-base64-cert-type / comid.tagged-cose-key-type / comid.tagged-key-thumbprint-type / comid.tagged-cert-thumbprint-type / comid.tagged-pkix-asn1der-cert-type
+comid.ip-addr-type-choice = comid.ip4-addr-type / comid.ip6-addr-type
+comid.ip4-addr-type = bytes .size 4
+comid.ip6-addr-type = bytes .size 16
+comid.int-range-type-choice = int / comid.tagged-int-range
+comid.int-range = [
+  min: int / comid.negative-inf,
+  max: int / comid.positive-inf,
+]
+comid.tagged-int-range = #6.564(comid.int-range)
+comid.positive-inf = null
+comid.negative-inf = null
+comid.linked-tag-map = {
+  &(linked-tag-id: 0) => comid.$tag-id-type-choice,
+  &(tag-rel: 1) => comid.$tag-rel-type-choice,
+}
+comid.mac-addr-type-choice = comid.eui48-addr-type / comid.eui64-addr-type
+comid.eui48-addr-type = bytes .size 6
+comid.eui64-addr-type = bytes .size 8
+comid.$measured-element-type-choice /= comid.tagged-oid-type / comid.tagged-uuid-type / uint / tstr
+comid.measurement-map = {
+  ? &(mkey: 0) => comid.$measured-element-type-choice,
+  &(mval: 1) => comid.measurement-values-map,
+  ? &(authorized-by: 2) => [+ comid.$crypto-key-type-choice],
+}
+comid.measurement-values-map = comid.non-empty<{
+    ? &(version: 0) => comid.version-map,
+    ? &(svn: 1) => comid.svn-type-choice,
+    ? &(digests: 2) => comid.digests-type,
+    ? &(flags: 3) => comid.flags-map,
+    ? (
+                  &(raw-value: 4) => comid.$raw-value-type-choice,
+                  ? &(raw-value-mask-DEPRECATED: 5) => comid.raw-value-mask-type,
+          ),
+    ? &(mac-addr: 6) => comid.mac-addr-type-choice,
+    ? &(ip-addr: 7) => comid.ip-addr-type-choice,
+    ? &(serial-number: 8) => text,
+    ? &(ueid: 9) => comid.ueid-type,
+    ? &(uuid: 10) => comid.uuid-type,
+    ? &(name: 11) => text,
+    ? &(cryptokeys: 13) => [+ comid.$crypto-key-type-choice],
+    ? &(integrity-registers: 14) => comid.integrity-registers,
+    ? &(int-range: 15) => comid.int-range-type-choice,
+    * $$measurement-values-map-extension,
+}>
+comid.non-empty<M> = M .and ({+ any => any})
+comid.oid-type = bytes
+comid.tagged-oid-type = #6.111(comid.oid-type)
+comid.$raw-value-type-choice /= comid.tagged-bytes / comid.tagged-masked-raw-value
+comid.raw-value-mask-type = bytes
+comid.tagged-masked-raw-value = #6.563([
+    value: bytes,
+    mask: bytes,
+])
+comid.reference-triple-record = [
+  ref-env: comid.environment-map,
+  ref-claims: [+ comid.measurement-map],
+]
+comid.stateful-environment-record = [
+  environment: comid.environment-map,
+  claims-list: [+ comid.measurement-map],
+]
+comid.svn-type = uint
+comid.svn = comid.svn-type
+comid.min-svn = comid.svn-type
+comid.tagged-svn = #6.552(comid.svn)
+comid.tagged-min-svn = #6.553(comid.min-svn)
+comid.svn-type-choice = comid.svn / comid.tagged-svn / comid.tagged-min-svn
+comid.$tag-id-type-choice /= tstr / comid.uuid-type
+comid.tag-identity-map = {
+  &(tag-id: 0) => comid.$tag-id-type-choice,
+  ? &(tag-version: 1) => comid.tag-version-type,
+}
+comid.$tag-rel-type-choice /= &(supplements: 0) / &(replaces: 1)
+comid.tag-version-type = uint .default 0
+comid.tagged-bytes = #6.560(bytes)
+comid.triples-map = comid.non-empty<{
+    ? &(reference-triples: 0) => [+ comid.reference-triple-record],
+    ? &(endorsed-triples: 1) => [+ comid.endorsed-triple-record],
+    ? &(identity-triples: 2) => [+ comid.identity-triple-record],
+    ? &(attest-key-triples: 3) => [+ comid.attest-key-triple-record],
+    ? &(dependency-triples: 4) => [+ comid.domain-dependency-triple-record],
+    ? &(membership-triples: 5) => [+ comid.domain-membership-triple-record],
+    ? &(coswid-triples: 6) => [+ comid.coswid-triple-record],
+    ? &(conditional-endorsement-series-triples: 8) => [+ comid.conditional-endorsement-series-triple-record],
+    ? &(conditional-endorsement-triples: 10) => [+ comid.conditional-endorsement-triple-record],
+    * $$triples-map-extension,
+}>
+comid.ueid-type = bytes .size (7 .. 33)
+comid.tagged-ueid-type = #6.550(comid.ueid-type)
+comid.uuid-type = bytes .size 16
+comid.tagged-uuid-type = #6.37(comid.uuid-type)
+comid.version-map = {
+  &(version: 0) => text,
+  ? &(version-scheme: 1) => comid.$version-scheme,
+}
+comid.digest = [
+  alg: int / text,
+  val: bytes,
+]
+comid.digests-type = [+ comid.digest]
+comid.integrity-register-id-type-choice = uint / text
+comid.integrity-registers = {+ comid.integrity-register-id-type-choice => comid.digests-type}
+comid.concise-swid-tag = {
+  comid.tag-id => text / bstr .size 16,
+  comid.tag-version => integer,
+  ? comid.corpus => bool,
+  ? comid.patch => bool,
+  ? comid.supplemental => bool,
+  comid.software-name => text,
+  ? comid.software-version => text,
+  ? comid.version-scheme => comid.$version-scheme,
+  ? comid.media => text,
+  ? comid.software-meta => comid.one-or-more<comid.software-meta-entry>,
+  comid.entity => comid.one-or-more<comid.entity-entry>,
+  ? comid.link => comid.one-or-more<comid.link-entry>,
+  ? comid.payload-or-evidence,
+  * $$coswid-extension,
+  comid.global-attributes,
+}
+comid.payload-or-evidence //= (comid.payload => comid.payload-entry // comid.evidence => comid.evidence-entry)
+comid.any-uri = uri
+comid.label = text / int
+comid.$version-scheme /= comid.multipartnumeric / comid.multipartnumeric-suffix / comid.alphanumeric / comid.decimal / comid.semver / int / text
+comid.any-attribute = (comid.label => comid.one-or-more<text> / comid.one-or-more<int>)
+comid.one-or-more<T> = T / [2*T]
+comid.global-attributes = (
+  ? comid.lang => text,
+  * comid.any-attribute,
+  )
+comid.hash-entry = [
+  hash-alg-id: int,
+  hash-value: bytes,
+]
+comid.entity-entry = {
+  comid.entity-name => text,
+  ? comid.reg-id => comid.any-uri,
+  comid.role => comid.one-or-more<comid.$role>,
+  ? comid.thumbprint => comid.hash-entry,
+  * $$entity-extension,
+  comid.global-attributes,
+}
+comid.$role /= comid.tag-creator / comid.software-creator / comid.aggregator / comid.distributor / comid.licensor / comid.maintainer / int / text
+comid.link-entry = {
+  ? comid.artifact => text,
+  comid.href => comid.any-uri,
+  ? comid.media => text,
+  ? comid.ownership => comid.$ownership,
+  comid.rel => comid.$rel,
+  ? comid.media-type => text,
+  ? comid.use => comid.$use,
+  * $$link-extension,
+  comid.global-attributes,
+}
+comid.$ownership /= comid.shared / comid.private / comid.abandon / int / text
+comid.$rel /= comid.ancestor / comid.component / comid.feature / comid.installationmedia / comid.packageinstaller / comid.parent / comid.patches / comid.requires / comid.see-also / comid.supersedes / comid.supplemental / -256 .. 64436 / text
+comid.$use /= comid.optional / comid.required / comid.recommended / int / text
+comid.software-meta-entry = {
+  ? comid.activation-status => text,
+  ? comid.channel-type => text,
+  ? comid.colloquial-version => text,
+  ? comid.description => text,
+  ? comid.edition => text,
+  ? comid.entitlement-data-required => bool,
+  ? comid.entitlement-key => text,
+  ? comid.generator => text / bstr .size 16,
+  ? comid.persistent-id => text,
+  ? comid.product => text,
+  ? comid.product-family => text,
+  ? comid.revision => text,
+  ? comid.summary => text,
+  ? comid.unspsc-code => text,
+  ? comid.unspsc-version => text,
+  * $$software-meta-extension,
+  comid.global-attributes,
+}
+comid.path-elements-group = (
+  ? comid.directory => comid.one-or-more<comid.directory-entry>,
+  ? comid.file => comid.one-or-more<comid.file-entry>,
+  )
+comid.resource-collection = (
+  comid.path-elements-group,
+  ? comid.process => comid.one-or-more<comid.process-entry>,
+  ? comid.resource => comid.one-or-more<comid.resource-entry>,
+  * $$resource-collection-extension,
+  )
+comid.file-entry = {
+  comid.filesystem-item,
+  ? comid.size => uint,
+  ? comid.file-version => text,
+  ? comid.hash => comid.hash-entry,
+  * $$file-extension,
+  comid.global-attributes,
+}
+comid.directory-entry = {
+  comid.filesystem-item,
+  ? comid.path-elements => {comid.path-elements-group},
+  * $$directory-extension,
+  comid.global-attributes,
+}
+comid.process-entry = {
+  comid.process-name => text,
+  ? comid.pid => integer,
+  * $$process-extension,
+  comid.global-attributes,
+}
+comid.resource-entry = {
+  comid.type => text,
+  * $$resource-extension,
+  comid.global-attributes,
+}
+comid.filesystem-item = (
+  ? comid.key => bool,
+  ? comid.location => text,
+  comid.fs-name => text,
+  ? comid.root => text,
+  )
+comid.payload-entry = {
+  comid.resource-collection,
+  * $$payload-extension,
+  comid.global-attributes,
+}
+comid.evidence-entry = {
+  comid.resource-collection,
+  ? comid.date => comid.integer-time,
+  ? comid.device-id => text,
+  ? comid.location => text,
+  * $$evidence-extension,
+  comid.global-attributes,
+}
+comid.integer-time = #6.1(int)
+comid.tag-id = 0
+comid.software-name = 1
+comid.entity = 2
+comid.evidence = 3
+comid.link = 4
+comid.software-meta = 5
+comid.payload = 6
+comid.hash = 7
+comid.corpus = 8
+comid.patch = 9
+comid.media = 10
+comid.supplemental = 11
+comid.tag-version = 12
+comid.software-version = 13
+comid.version-scheme = 14
+comid.lang = 15
+comid.directory = 16
+comid.file = 17
+comid.process = 18
+comid.resource = 19
+comid.size = 20
+comid.file-version = 21
+comid.key = 22
+comid.location = 23
+comid.fs-name = 24
+comid.root = 25
+comid.path-elements = 26
+comid.process-name = 27
+comid.pid = 28
+comid.type = 29
+comid.entity-name = 31
+comid.reg-id = 32
+comid.role = 33
+comid.thumbprint = 34
+comid.date = 35
+comid.device-id = 36
+comid.artifact = 37
+comid.href = 38
+comid.ownership = 39
+comid.rel = 40
+comid.media-type = 41
+comid.use = 42
+comid.activation-status = 43
+comid.channel-type = 44
+comid.colloquial-version = 45
+comid.description = 46
+comid.edition = 47
+comid.entitlement-data-required = 48
+comid.entitlement-key = 49
+comid.generator = 50
+comid.persistent-id = 51
+comid.product = 52
+comid.product-family = 53
+comid.revision = 54
+comid.summary = 55
+comid.unspsc-code = 56
+comid.unspsc-version = 57
+comid.multipartnumeric = 1
+comid.multipartnumeric-suffix = 2
+comid.alphanumeric = 3
+comid.decimal = 4
+comid.semver = 16384
+comid.tag-creator = 1
+comid.software-creator = 2
+comid.aggregator = 3
+comid.distributor = 4
+comid.licensor = 5
+comid.maintainer = 6
+comid.abandon = 1
+comid.private = 2
+comid.shared = 3
+comid.ancestor = 1
+comid.component = 2
+comid.feature = 3
+comid.installationmedia = 4
+comid.packageinstaller = 5
+comid.parent = 6
+comid.patches = 7
+comid.requires = 8
+comid.see-also = 9
+comid.supersedes = 10
+comid.optional = 1
+comid.required = 2
+comid.recommended = 3
+corim.corim = corim.concise-rim-type-choice
+corim.concise-rim-type-choice /= corim.tagged-unsigned-corim-map / corim.signed-corim
+corim.concise-tl-tag = {
+  &(tag-identity: 0) => corim.tag-identity-map,
+  &(tags-list: 1) => [+ corim.tag-identity-map],
+  &(tl-validity: 2) => corim.validity-map,
+}
+corim.$concise-tag-type-choice /= corim.tagged-concise-swid-tag / corim.tagged-concise-mid-tag / corim.tagged-concise-tl-tag
+corim.corim-entity-map = corim.entity-map<corim.$corim-role-type-choice, $$corim-entity-map-extension>
+corim.$corim-id-type-choice /= tstr / corim.uuid-type
+corim.corim-locator-map = {
+  &(href: 0) => uri / [+ uri],
+  ? &(thumbprint: 1) => corim.digest / [corim.digest],
+}
+corim.corim-map = {
+  &(id: 0) => corim.$corim-id-type-choice,
+  &(tags: 1) => [+ corim.$concise-tag-type-choice],
+  ? &(dependent-rims: 2) => [+ corim.corim-locator-map],
+  ? &(profile: 3) => corim.$profile-type-choice,
+  ? &(rim-validity: 4) => corim.validity-map,
+  ? &(entities: 5) => [+ corim.corim-entity-map],
+  * $$corim-map-extension,
+}
+corim.unsigned-corim-map = corim.corim-map
+corim.corim-meta-map = {
+  &(signer: 0) => corim.corim-signer-map,
+  ? &(signature-validity: 1) => corim.validity-map,
+}
+corim.$corim-role-type-choice /= &(manifest-creator: 1) / &(manifest-signer: 2)
+corim.corim-signer-map = {
+  &(signer-name: 0) => corim.$entity-name-type-choice,
+  ? &(signer-uri: 1) => uri,
+  * $$corim-signer-map-extension,
+}
+corim.COSE-Sign1-corim = [
+  protected: bstr .cbor corim.protected-corim-header-map,
+  unprotected: corim.unprotected-corim-header-map,
+  payload: bstr .cbor corim.tagged-unsigned-corim-map,
+  signature: bstr,
+]
+corim.$profile-type-choice /= uri / corim.tagged-oid-type
+corim.cwt-claims = {
+  &(iss: 1) => tstr,
+  ? &(sub: 2) => tstr,
+  ? &(exp: 4) => int / float,
+  ? &(nbf: 5) => int / float,
+  * int => any,
+}
+corim.protected-corim-header-map = {
+  &(alg: 1) => int,
+  &(content-type: 3) => "application/rim+cbor",
+  corim.meta-group,
+  * corim.cose-label => corim.cose-value,
+}
+corim.meta-group = ((
+        corim.corim-meta-identity,
+        ? corim.cwt-claims-identity,
+      ) // corim.cwt-claims-identity)
+corim.corim-meta-identity = (&(corim-meta: 8) => bstr .cbor corim.corim-meta-map)
+corim.cwt-claims-identity = (&(CWT-Claims: 15) => corim.cwt-claims)
+corim.signed-corim = #6.18(corim.COSE-Sign1-corim)
+corim.tagged-concise-swid-tag = #6.505(bytes .cbor corim.concise-swid-tag)
+corim.tagged-concise-mid-tag = #6.506(bytes .cbor corim.concise-mid-tag)
+corim.tagged-concise-tl-tag = #6.508(bytes .cbor corim.concise-tl-tag)
+corim.tagged-unsigned-corim-map = #6.501(corim.unsigned-corim-map)
+corim.unprotected-corim-header-map = {* corim.cose-label => corim.cose-value}
+corim.validity-map = {
+  ? &(not-before: 0) => time,
+  &(not-after: 1) => time,
+}
+corim.concise-mid-tag = {
+  ? &(language: 0) => text,
+  &(tag-identity: 1) => corim.tag-identity-map,
+  ? &(entities: 2) => [+ corim.comid-entity-map],
+  ? &(linked-tags: 3) => [+ corim.linked-tag-map],
+  &(triples: 4) => corim.triples-map,
+  * $$concise-mid-tag-extension,
+}
+corim.attest-key-triple-record = [
+  environment: corim.environment-map,
+  key-list: [+ corim.$crypto-key-type-choice],
+  ? conditions: corim.non-empty<{
+            ? &(mkey: 0) => corim.$measured-element-type-choice,
+            ? &(authorized-by: 1) => [+ corim.$crypto-key-type-choice],
+}>,
+]
+corim.$class-id-type-choice /= corim.tagged-oid-type / corim.tagged-uuid-type / corim.tagged-bytes
+corim.class-map = corim.non-empty<{
+    ? &(class-id: 0) => corim.$class-id-type-choice,
+    ? &(vendor: 1) => tstr,
+    ? &(model: 2) => tstr,
+    ? &(layer: 3) => uint,
+    ? &(index: 4) => uint,
+}>
+corim.comid-entity-map = corim.entity-map<corim.$comid-role-type-choice, $$comid-entity-map-extension>
+corim.$comid-role-type-choice /= &(tag-creator: 0) / &(creator: 1) / &(maintainer: 2)
+corim.conditional-endorsement-series-triple-record = [
+  condition: corim.stateful-environment-record,
+  series: [+ corim.conditional-series-record],
+]
+corim.conditional-series-record = [
+  selection: [+ corim.measurement-map],
+  addition: [+ corim.measurement-map],
+]
+corim.COSE_Key = {
+  1 => tstr / int,
+  ? 2 => bstr,
+  ? 3 => tstr / int,
+  ? 4 => [+ tstr / int],
+  ? 5 => bstr,
+  * corim.cose-label => corim.cose-value,
+}
+corim.cose-label = int / tstr
+corim.cose-value = any
+corim.coswid-triple-record = [
+  corim.environment-map,
+  [+ corim.concise-swid-tag-id],
+]
+corim.concise-swid-tag-id = text / bstr .size 16
+corim.$crypto-key-type-choice /= corim.tagged-pkix-base64-key-type / corim.tagged-pkix-base64-cert-type / corim.tagged-pkix-base64-cert-path-type / corim.tagged-cose-key-type / corim.tagged-pkix-asn1der-cert-type / corim.tagged-key-thumbprint-type / corim.tagged-cert-thumbprint-type / corim.tagged-cert-path-thumbprint-type / corim.tagged-bytes
+corim.tagged-pkix-base64-key-type = #6.554(tstr)
+corim.tagged-pkix-base64-cert-type = #6.555(tstr)
+corim.tagged-pkix-base64-cert-path-type = #6.556(tstr)
+corim.tagged-key-thumbprint-type = #6.557(corim.digest)
+corim.tagged-cose-key-type = #6.558(corim.COSE_Key)
+corim.tagged-cert-thumbprint-type = #6.559(corim.digest)
+corim.tagged-cert-path-thumbprint-type = #6.561(corim.digest)
+corim.tagged-pkix-asn1der-cert-type = #6.562(bstr)
+corim.domain-dependency-triple-record = [
+  corim.domain-type,
+  [+ corim.domain-type],
+]
+corim.domain-membership-triple-record = [
+  domain-id: corim.domain-type,
+  members: [+ corim.domain-type],
+]
+corim.conditional-endorsement-triple-record = [
+  conditions: [+ corim.stateful-environment-record],
+  endorsements: [+ corim.endorsed-triple-record],
+]
+corim.domain-type = corim.environment-map
+corim.endorsed-triple-record = [
+  condition: corim.environment-map,
+  endorsement: [+ corim.measurement-map],
+]
+corim.entity-map<role-type-choice, extension-socket> = {
+    &(entity-name: 0) => corim.$entity-name-type-choice,
+    ? &(reg-id: 1) => uri,
+    &(role: 2) => [+ role-type-choice],
+    * extension-socket,
+}
+corim.$entity-name-type-choice /= text
+corim.environment-map = corim.non-empty<{
+    ? &(class: 0) => corim.class-map,
+    ? &(instance: 1) => corim.$instance-id-type-choice,
+    ? &(group: 2) => corim.$group-id-type-choice,
+}>
+corim.flags-map = {
+  ? &(is-configured: 0) => bool,
+  ? &(is-secure: 1) => bool,
+  ? &(is-recovery: 2) => bool,
+  ? &(is-debug: 3) => bool,
+  ? &(is-replay-protected: 4) => bool,
+  ? &(is-integrity-protected: 5) => bool,
+  ? &(is-runtime-meas: 6) => bool,
+  ? &(is-immutable: 7) => bool,
+  ? &(is-tcb: 8) => bool,
+  ? &(is-confidentiality-protected: 9) => bool,
+  * $$flags-map-extension,
+}
+corim.$group-id-type-choice /= corim.tagged-uuid-type / corim.tagged-bytes
+corim.identity-triple-record = [
+  environment: corim.environment-map,
+  key-list: [+ corim.$crypto-key-type-choice],
+  ? conditions: corim.non-empty<{
+            ? &(mkey: 0) => corim.$measured-element-type-choice,
+            ? &(authorized-by: 1) => [+ corim.$crypto-key-type-choice],
+}>,
+]
+corim.$instance-id-type-choice /= corim.tagged-ueid-type / corim.tagged-uuid-type / corim.tagged-bytes / corim.tagged-pkix-base64-key-type / corim.tagged-pkix-base64-cert-type / corim.tagged-cose-key-type / corim.tagged-key-thumbprint-type / corim.tagged-cert-thumbprint-type / corim.tagged-pkix-asn1der-cert-type
+corim.ip-addr-type-choice = corim.ip4-addr-type / corim.ip6-addr-type
+corim.ip4-addr-type = bytes .size 4
+corim.ip6-addr-type = bytes .size 16
+corim.int-range-type-choice = int / corim.tagged-int-range
+corim.int-range = [
+  min: int / corim.negative-inf,
+  max: int / corim.positive-inf,
+]
+corim.tagged-int-range = #6.564(corim.int-range)
+corim.positive-inf = null
+corim.negative-inf = null
+corim.linked-tag-map = {
+  &(linked-tag-id: 0) => corim.$tag-id-type-choice,
+  &(tag-rel: 1) => corim.$tag-rel-type-choice,
+}
+corim.mac-addr-type-choice = corim.eui48-addr-type / corim.eui64-addr-type
+corim.eui48-addr-type = bytes .size 6
+corim.eui64-addr-type = bytes .size 8
+corim.$measured-element-type-choice /= corim.tagged-oid-type / corim.tagged-uuid-type / uint / tstr
+corim.measurement-map = {
+  ? &(mkey: 0) => corim.$measured-element-type-choice,
+  &(mval: 1) => corim.measurement-values-map,
+  ? &(authorized-by: 2) => [+ corim.$crypto-key-type-choice],
+}
+corim.measurement-values-map = corim.non-empty<{
+    ? &(version: 0) => corim.version-map,
+    ? &(svn: 1) => corim.svn-type-choice,
+    ? &(digests: 2) => corim.digests-type,
+    ? &(flags: 3) => corim.flags-map,
+    ? (
+                  &(raw-value: 4) => corim.$raw-value-type-choice,
+                  ? &(raw-value-mask-DEPRECATED: 5) => corim.raw-value-mask-type,
+          ),
+    ? &(mac-addr: 6) => corim.mac-addr-type-choice,
+    ? &(ip-addr: 7) => corim.ip-addr-type-choice,
+    ? &(serial-number: 8) => text,
+    ? &(ueid: 9) => corim.ueid-type,
+    ? &(uuid: 10) => corim.uuid-type,
+    ? &(name: 11) => text,
+    ? &(cryptokeys: 13) => [+ corim.$crypto-key-type-choice],
+    ? &(integrity-registers: 14) => corim.integrity-registers,
+    ? &(int-range: 15) => corim.int-range-type-choice,
+    * $$measurement-values-map-extension,
+}>
+corim.non-empty<M> = M .and ({+ any => any})
+corim.oid-type = bytes
+corim.tagged-oid-type = #6.111(corim.oid-type)
+corim.$raw-value-type-choice /= corim.tagged-bytes / corim.tagged-masked-raw-value
+corim.raw-value-mask-type = bytes
+corim.tagged-masked-raw-value = #6.563([
+    value: bytes,
+    mask: bytes,
+])
+corim.reference-triple-record = [
+  ref-env: corim.environment-map,
+  ref-claims: [+ corim.measurement-map],
+]
+corim.stateful-environment-record = [
+  environment: corim.environment-map,
+  claims-list: [+ corim.measurement-map],
+]
+corim.svn-type = uint
+corim.svn = corim.svn-type
+corim.min-svn = corim.svn-type
+corim.tagged-svn = #6.552(corim.svn)
+corim.tagged-min-svn = #6.553(corim.min-svn)
+corim.svn-type-choice = corim.svn / corim.tagged-svn / corim.tagged-min-svn
+corim.$tag-id-type-choice /= tstr / corim.uuid-type
+corim.tag-identity-map = {
+  &(tag-id: 0) => corim.$tag-id-type-choice,
+  ? &(tag-version: 1) => corim.tag-version-type,
+}
+corim.$tag-rel-type-choice /= &(supplements: 0) / &(replaces: 1)
+corim.tag-version-type = uint .default 0
+corim.tagged-bytes = #6.560(bytes)
+corim.triples-map = corim.non-empty<{
+    ? &(reference-triples: 0) => [+ corim.reference-triple-record],
+    ? &(endorsed-triples: 1) => [+ corim.endorsed-triple-record],
+    ? &(identity-triples: 2) => [+ corim.identity-triple-record],
+    ? &(attest-key-triples: 3) => [+ corim.attest-key-triple-record],
+    ? &(dependency-triples: 4) => [+ corim.domain-dependency-triple-record],
+    ? &(membership-triples: 5) => [+ corim.domain-membership-triple-record],
+    ? &(coswid-triples: 6) => [+ corim.coswid-triple-record],
+    ? &(conditional-endorsement-series-triples: 8) => [+ corim.conditional-endorsement-series-triple-record],
+    ? &(conditional-endorsement-triples: 10) => [+ corim.conditional-endorsement-triple-record],
+    * $$triples-map-extension,
+}>
+corim.ueid-type = bytes .size (7 .. 33)
+corim.tagged-ueid-type = #6.550(corim.ueid-type)
+corim.uuid-type = bytes .size 16
+corim.tagged-uuid-type = #6.37(corim.uuid-type)
+corim.version-map = {
+  &(version: 0) => text,
+  ? &(version-scheme: 1) => corim.$version-scheme,
+}
+corim.digest = [
+  alg: int / text,
+  val: bytes,
+]
+corim.digests-type = [+ corim.digest]
+corim.integrity-register-id-type-choice = uint / text
+corim.integrity-registers = {+ corim.integrity-register-id-type-choice => corim.digests-type}
+corim.concise-swid-tag = {
+  corim.tag-id => text / bstr .size 16,
+  corim.tag-version => integer,
+  ? corim.corpus => bool,
+  ? corim.patch => bool,
+  ? corim.supplemental => bool,
+  corim.software-name => text,
+  ? corim.software-version => text,
+  ? corim.version-scheme => corim.$version-scheme,
+  ? corim.media => text,
+  ? corim.software-meta => corim.one-or-more<corim.software-meta-entry>,
+  corim.entity => corim.one-or-more<corim.entity-entry>,
+  ? corim.link => corim.one-or-more<corim.link-entry>,
+  ? corim.payload-or-evidence,
+  * $$coswid-extension,
+  corim.global-attributes,
+}
+corim.payload-or-evidence //= (corim.payload => corim.payload-entry // corim.evidence => corim.evidence-entry)
+corim.any-uri = uri
+corim.label = text / int
+corim.$version-scheme /= corim.multipartnumeric / corim.multipartnumeric-suffix / corim.alphanumeric / corim.decimal / corim.semver / int / text
+corim.any-attribute = (corim.label => corim.one-or-more<text> / corim.one-or-more<int>)
+corim.one-or-more<T> = T / [2*T]
+corim.global-attributes = (
+  ? corim.lang => text,
+  * corim.any-attribute,
+  )
+corim.hash-entry = [
+  hash-alg-id: int,
+  hash-value: bytes,
+]
+corim.entity-entry = {
+  corim.entity-name => text,
+  ? corim.reg-id => corim.any-uri,
+  corim.role => corim.one-or-more<corim.$role>,
+  ? corim.thumbprint => corim.hash-entry,
+  * $$entity-extension,
+  corim.global-attributes,
+}
+corim.$role /= corim.tag-creator / corim.software-creator / corim.aggregator / corim.distributor / corim.licensor / corim.maintainer / int / text
+corim.link-entry = {
+  ? corim.artifact => text,
+  corim.href => corim.any-uri,
+  ? corim.media => text,
+  ? corim.ownership => corim.$ownership,
+  corim.rel => corim.$rel,
+  ? corim.media-type => text,
+  ? corim.use => corim.$use,
+  * $$link-extension,
+  corim.global-attributes,
+}
+corim.$ownership /= corim.shared / corim.private / corim.abandon / int / text
+corim.$rel /= corim.ancestor / corim.component / corim.feature / corim.installationmedia / corim.packageinstaller / corim.parent / corim.patches / corim.requires / corim.see-also / corim.supersedes / corim.supplemental / -256 .. 64436 / text
+corim.$use /= corim.optional / corim.required / corim.recommended / int / text
+corim.software-meta-entry = {
+  ? corim.activation-status => text,
+  ? corim.channel-type => text,
+  ? corim.colloquial-version => text,
+  ? corim.description => text,
+  ? corim.edition => text,
+  ? corim.entitlement-data-required => bool,
+  ? corim.entitlement-key => text,
+  ? corim.generator => text / bstr .size 16,
+  ? corim.persistent-id => text,
+  ? corim.product => text,
+  ? corim.product-family => text,
+  ? corim.revision => text,
+  ? corim.summary => text,
+  ? corim.unspsc-code => text,
+  ? corim.unspsc-version => text,
+  * $$software-meta-extension,
+  corim.global-attributes,
+}
+corim.path-elements-group = (
+  ? corim.directory => corim.one-or-more<corim.directory-entry>,
+  ? corim.file => corim.one-or-more<corim.file-entry>,
+  )
+corim.resource-collection = (
+  corim.path-elements-group,
+  ? corim.process => corim.one-or-more<corim.process-entry>,
+  ? corim.resource => corim.one-or-more<corim.resource-entry>,
+  * $$resource-collection-extension,
+  )
+corim.file-entry = {
+  corim.filesystem-item,
+  ? corim.size => uint,
+  ? corim.file-version => text,
+  ? corim.hash => corim.hash-entry,
+  * $$file-extension,
+  corim.global-attributes,
+}
+corim.directory-entry = {
+  corim.filesystem-item,
+  ? corim.path-elements => {corim.path-elements-group},
+  * $$directory-extension,
+  corim.global-attributes,
+}
+corim.process-entry = {
+  corim.process-name => text,
+  ? corim.pid => integer,
+  * $$process-extension,
+  corim.global-attributes,
+}
+corim.resource-entry = {
+  corim.type => text,
+  * $$resource-extension,
+  corim.global-attributes,
+}
+corim.filesystem-item = (
+  ? corim.key => bool,
+  ? corim.location => text,
+  corim.fs-name => text,
+  ? corim.root => text,
+  )
+corim.payload-entry = {
+  corim.resource-collection,
+  * $$payload-extension,
+  corim.global-attributes,
+}
+corim.evidence-entry = {
+  corim.resource-collection,
+  ? corim.date => corim.integer-time,
+  ? corim.device-id => text,
+  ? corim.location => text,
+  * $$evidence-extension,
+  corim.global-attributes,
+}
+corim.integer-time = #6.1(int)
+corim.tag-id = 0
+corim.software-name = 1
+corim.entity = 2
+corim.evidence = 3
+corim.link = 4
+corim.software-meta = 5
+corim.payload = 6
+corim.hash = 7
+corim.corpus = 8
+corim.patch = 9
+corim.media = 10
+corim.supplemental = 11
+corim.tag-version = 12
+corim.software-version = 13
+corim.version-scheme = 14
+corim.lang = 15
+corim.directory = 16
+corim.file = 17
+corim.process = 18
+corim.resource = 19
+corim.size = 20
+corim.file-version = 21
+corim.key = 22
+corim.location = 23
+corim.fs-name = 24
+corim.root = 25
+corim.path-elements = 26
+corim.process-name = 27
+corim.pid = 28
+corim.type = 29
+corim.entity-name = 31
+corim.reg-id = 32
+corim.role = 33
+corim.thumbprint = 34
+corim.date = 35
+corim.device-id = 36
+corim.artifact = 37
+corim.href = 38
+corim.ownership = 39
+corim.rel = 40
+corim.media-type = 41
+corim.use = 42
+corim.activation-status = 43
+corim.channel-type = 44
+corim.colloquial-version = 45
+corim.description = 46
+corim.edition = 47
+corim.entitlement-data-required = 48
+corim.entitlement-key = 49
+corim.generator = 50
+corim.persistent-id = 51
+corim.product = 52
+corim.product-family = 53
+corim.revision = 54
+corim.summary = 55
+corim.unspsc-code = 56
+corim.unspsc-version = 57
+corim.multipartnumeric = 1
+corim.multipartnumeric-suffix = 2
+corim.alphanumeric = 3
+corim.decimal = 4
+corim.semver = 16384
+corim.tag-creator = 1
+corim.software-creator = 2
+corim.aggregator = 3
+corim.distributor = 4
+corim.licensor = 5
+corim.maintainer = 6
+corim.abandon = 1
+corim.private = 2
+corim.shared = 3
+corim.ancestor = 1
+corim.component = 2
+corim.feature = 3
+corim.installationmedia = 4
+corim.packageinstaller = 5
+corim.parent = 6
+corim.patches = 7
+corim.requires = 8
+corim.see-also = 9
+corim.supersedes = 10
+corim.optional = 1
+corim.required = 2
+corim.recommended = 3
+coswid.tag-id = 0

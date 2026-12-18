@@ -4,15 +4,17 @@ CBOR encoder/decoder optimized for no_std targets with minimal dependencies.
 
 ## Overview
 
-- `no_std` core with optional features for floats, deterministic encoding, and standard tags.
-  - Deterministic encoding requires a `std` environment
+- `no_std` core, with everything beyond it behind a feature — floats, deterministic encoding,
+  standard tags, diagnostic notation, EDN and byte spans. There is no `default` feature set, so a
+  plain dependency on this crate is the core and nothing else. See [Features](#features).
+  - Deterministic encoding does **not** require `std`.
 - Supports most CBOR constructions (see limitations).
   - All primitive types (positive and negative integers, tstr, bstr, simple types, tags, floats including 16 bit floats)
   - Supports most tags in RFC8949 (values unchecked): Date/Time, Epoch, Bignums, Decimal Fractions, Base16 and 64, embedded CBOR, URI, Regex, MIMEtype)
 - Configurable nesting depth for encoding arrays and maps with automatic calculation of the correct number of items.
   - `EncoderStd` is a convenience wrapper with the nesting depth set to 4.
 - Defaults to CBOR preferred encoding.
-  - Deterministic encoding is an optional feature (requires `std`)
+  - Deterministic encoding is an optional feature, and works on `no_std`.
   - Numeric types, including floats, are always encoded at minimal size.
   - Non-trivial `NaN` is not supported. `NaN` is always encoded as `0x7e00`.
 - Extensive test cases implemented including all RFC8949 tests.
@@ -61,6 +63,11 @@ caller so that the encoder can reorder entries without allocations.
 The scratch buffer must not alias the output buffer and should be at least as
 large as the output buffer to handle worst-case maps that fill the buffer and
 require complete reordering.
+Enabling the feature does not by itself change what an encoder does: the sorting belongs to the
+*encoder*, not to the crate. An encoder built with `new` stays in insertion order even with the
+feature compiled in, and one built with `new_deterministic` sorts. The two examples below are the
+same map through each, and the difference in the asserted bytes demonstrates the feature in
+operation.
 
 ```rust
 use tps_minicbor::Encoder;
@@ -102,7 +109,8 @@ assert_eq!(
 
 When `float` is enabled, CBOR support for encoding and decoding `f64`, `f32` and `f16`
 types is present. These do not depend on the allocator, so are suitable for `no_std`
-targets, but there will be additional code, which may be an issue.
+targets, but there will be additional code generated, which is why the feature is
+optional.
 
 Where a value is `NaN`, the encoding is always equivalent to `f16::NAN`, which
 corresponds to an encoded value of `0x7e00`. This value was selected as the shortest
@@ -147,7 +155,7 @@ struct Point { x: i32, y: i32 }
 impl<'a> Decode<'a> for Point {
     fn decode(d: &mut Decoder<'a>) -> Result<Self, DecodeError> {
         let len = d.array_len()?;
-        if len != 2 { return Err(DecodeError::InvalidAdditionalInfo); }
+        if len != 2 { return Err(DecodeError::UnexpectedItem); }
         let x = i32::decode(d)?;
         let y = i32::decode(d)?;
         Ok(Point { x, y })
@@ -171,18 +179,45 @@ assert_eq!(items, vec![1, 2]);
 
 ## Features
 
+There is no `default` feature set. A plain dependency gets the `no_std` core and nothing else.
+
 - `float`: encode/decode floating-point values with smallest-width encoding and canonical NaN.
-- `deterministic_encoding`: canonical map ordering using a caller-provided scratch buffer.
+  Pulls in `half` for 16-bit floats.
+- `deterministic_encoding`: canonical map ordering using a caller-provided scratch buffer, plus
+  duplicate-key rejection. **Does not require `std`** —
+  `--no-default-features --features deterministic_encoding` builds, because the scratch buffer is
+  the caller's (`encode_deterministic(value, out, scratch)`) rather than an allocation. A map whose
+  keys are already in canonical order can skip the scratch entirely through `map_presorted` /
+  `map_with_len_presorted`, which report `KeysNotSorted` or `DuplicateKey` from `MapBuilder::end`
+  rather than emitting a non-canonical map.
 - `standard_tags`: support for RFC 8949 standard tags.
-- `std`: enables `std::error::Error` impls and I/O sink support for diagnostic output. Not required for string or byte-string map keys, which are supported on `no_std`.
-- `diagnostic`: CBOR diagnostic notation output (requires `std`).
+- `std`: the `std::io::Write` sinks for diagnostic output (`write_diagnostic_io` and its three
+  siblings), and nothing else. The `core::fmt::Write` forms of the same calls need only
+  `diagnostic`. It is **not** what provides `std::error::Error` for `EncodeError` and
+  `DecodeError`: both derive `thiserror::Error`, `thiserror` is depended on with
+  `default-features = false`, and the resulting `core::error::Error` impl is present with no
+  features at all in a `#![no_std]` crate. Nor is it required for string or byte-string map keys.
+- `diagnostic`: CBOR diagnostic notation output (requires `std`, and `ryu` for float formatting).
+- `edn`: the reverse direction — `parse_edn` reads CBOR extended diagnostic notation and produces
+  CBOR. Implies `std` and `float`.
+- `spans`: every decoded item carried with the byte range it occupies —
+  `Decoder::decode_with_span` and `next_with_span`, `Array::iter_with_span` and
+  `Map::iter_with_span`, and `TaggedItem::item_with_span`. Each range is **relative to the data the
+  thing yielding it owns**, not to the whole input: a nested array's item spans start from just
+  after that array's own header, so a caller descending a document adds the offsets as it goes.
+  This is what lets a caller point at a byte rather than describe it — `tps_cddl`'s `cbor_check`
+  reports the offset of a failing item through it. With `diagnostic` also enabled it adds
+  `write_diagnostic_pretty_all_fmt_with_spans`, which returns the EDN text *and* a table relating
+  CBOR ranges to EDN ranges; that table is `tps_cbor_core::SpanMap`, which links the IDE's hex and
+  EDN tabs to each other and to a validation trace event.
 
 ## Interoperability
 
 > No configuration of tps_minicbor supports indefinite length encoding. This is a design
 > decision based on the intended use in constrained embedded devices.
 
-When compiled with default features:
+With no features enabled — which, since there is no `default` set, is what a plain dependency
+gets:
 
 - Encoding and decoding of Rust integer types is supported for values, `v` in the range `i64::MIN` <= v <= `u64::MAX`.
   - Traits provide conversion to and from all Rust builtin integer types in the value range above.
@@ -214,17 +249,15 @@ guarantees are made:
     between Rust implementations on platforms known to behave identically.
 - Floating point values which have accurate integer representations are encoded as
   floats. In other words, float and integer values are kept entirely separate and
-  there is no _unified_ numeric stack. This behaviour is most compatible with the
-  expectations of constrained embedded targets which generally separate integer and
-  float types.
+  there is no _unified_ numeric stack. This behaviour is compatible with the
+  expectations of targets which provide separate integer and float types.
   - This behaviour is not compatible with dCBOR.
 
 When compiled with `std` support, the following additional interoperability guarantees
 are made:
 
-- `std::error::Error` is implemented for [`EncodeError`] and [`DecodeError`].
-  (Integer, text string, and byte string map keys are supported without this
-  feature; see [Interoperability](#interoperability) above.)
+- Diagnostic output can be written to a `std::io::Write` sink as well as a `core::fmt::Write`
+  one.
 
 When compiled with `deterministic_encoding` support, the following additional
 interoperability guarantees are made:

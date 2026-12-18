@@ -51,15 +51,27 @@
 //!
 //! # Optional Features
 //!
-//! The following features are gated behind compile-time features.
+//! There is no `default` feature set: a plain dependency on this crate gets the `no_std` core and
+//! nothing else. Everything below is opt-in.
 //!
 //! ## When `std` is enabled
 //!
-//! Under the _std_ feature.
+//! Under the _std_ feature:
 //!
-//! - `std::error::Error` implementations for [`EncodeError`] and [`DecodeError`].
-//! - Required by, and implied by, the `deterministic_encoding`, `diagnostic`, and
-//!   `edn` features.
+//! - The `std::io::Write` sinks for diagnostic output --- `write_diagnostic_io`,
+//!   `write_diagnostic_all_io`, `write_diagnostic_pretty_io` and
+//!   `write_diagnostic_pretty_all_io`. These need `diagnostic` as well; the `core::fmt::Write`
+//!   forms of the same calls do not need `std` at all.
+//! - It is implied by `diagnostic` and `edn`.
+//!
+//! **Correction.** This section used to say that the _std_ feature was what provided
+//! `std::error::Error` for [`EncodeError`] and [`DecodeError`], and that
+//! `deterministic_encoding` required it. Neither is so. Both error types derive
+//! `thiserror::Error` unconditionally, and `thiserror` is depended on with
+//! `default-features = false`, so the impl is `core::error::Error` --- present with no features
+//! enabled, in a `#![no_std]` crate, and `std::error::Error` is the same trait re-exported.
+//! `deterministic_encoding` is `[]` in `Cargo.toml` and builds under
+//! `--no-default-features`; see its own section below for why it needs no allocation.
 //!
 //! ## Standard tag values
 //!
@@ -85,6 +97,13 @@
 //!     shortest form (`f16::NAN`), regardless of the input payload or
 //!     signaling bit, as a deliberate crate policy for deterministic output.
 //!
+//! This feature does **not** require `std` or an allocator. The buffer the sort works in is the
+//! caller's: `encode_deterministic` takes it as its third argument, and
+//! `EncoderStd::new_deterministic` as its second. A map whose keys are already in canonical order
+//! needs no scratch buffer at all --- build it with `map_presorted` or `map_with_len_presorted`,
+//! which verify the order rather than imposing it and report
+//! [`EncodeError::KeysNotSorted`] or [`EncodeError::DuplicateKey`] from [`MapBuilder::end`].
+//!
 //! ## Floating point support
 //!
 //! The _float_ feature enables support for all CBOR floating point types. These
@@ -95,13 +114,30 @@
 //! the smallest CBOR float width that preserves the value, and NaNs are
 //! canonicalized to the preferred half-precision NaN encoding.
 //!
-//! The _float_ feature uses the _f16_ crate to provide support for the CBOR
-//! `f16` type.
+//! The _float_ feature uses the [_half_](https://crates.io/crates/half) crate, depended on with
+//! `default-features = false`, to provide the CBOR `f16` type.
 //!
 //! ## Diagnostic output
 //!
 //! The _diagnostic_ feature enables support for decoding CBOR into the diagnostic
-//! format described in RFC 8949, section 8.
+//! format described in RFC 8949, section 8. It implies `std`, and pulls in
+//! [_ryu_](https://crates.io/crates/ryu) for float formatting.
+//!
+//! ## EDN input
+//!
+//! The _edn_ feature is the reverse direction: `parse_edn` reads CBOR extended diagnostic notation
+//! and produces CBOR. It implies `std` and `float`.
+//!
+//! ## Byte spans
+//!
+//! The _spans_ feature gives every decoded item the byte range it occupies, through
+//! `Decoder::decode_with_span` and `next_with_span`, `Array::iter_with_span` and
+//! `Map::iter_with_span`, and `TaggedItem::item_with_span`. Each range is relative to the data the
+//! thing yielding it owns rather than to the whole input --- a nested array's item spans start
+//! from just after that array's own header --- so a caller descending a document adds the offsets
+//! as it goes. With `diagnostic` also enabled it adds
+//! `write_diagnostic_pretty_all_fmt_with_spans`, which returns the rendered text together with a
+//! table relating CBOR ranges to text ranges.
 //!
 //! The `Encoder` type uses a const-generic nesting depth parameter. For a
 //! convenient default (depth 4), use [`EncoderStd`].
@@ -212,7 +248,10 @@ pub use encoder::{
     Undefined, encode, encoded_len,
 };
 
-pub use decoder::{Array, ArrayIter, Decode, Decoder, Item, Map, MapIter, TaggedItem, decode};
+pub use decoder::{
+    Array, ArrayDecodeIter, ArrayIter, Decode, Decoder, Item, Map, MapDecodeIter, MapIter,
+    TaggedItem, decode,
+};
 
 use core::ops::{Deref, DerefMut};
 
@@ -225,6 +264,125 @@ pub(crate) const MAJOR_ARRAY: u8 = 4;
 pub(crate) const MAJOR_MAP: u8 = 5;
 pub(crate) const MAJOR_TAG: u8 = 6;
 pub(crate) const MAJOR_SIMPLE: u8 = 7;
+
+/// A CBOR major type, as carried in the top three bits of a data item's first
+/// byte.
+///
+/// Returned by [`Decoder::peek_major`], which reports the major type of the next
+/// item without consuming it. Generated decoders use it to dispatch between the
+/// alternatives of a type choice: where the alternatives differ in major type the
+/// choice is decidable with no lookahead and no rewind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Major {
+    /// Major type 0: unsigned integer.
+    Unsigned,
+    /// Major type 1: negative integer.
+    Negative,
+    /// Major type 2: byte string.
+    Bytes,
+    /// Major type 3: text string.
+    Text,
+    /// Major type 4: array.
+    Array,
+    /// Major type 5: map.
+    Map,
+    /// Major type 6: tagged item.
+    Tag,
+    /// Major type 7: simple value, including the booleans, `null`, `undefined`
+    /// and the floating point values.
+    Simple,
+}
+
+impl Major {
+    /// The three-bit major type number, as it appears in bits 5..=7 of a data
+    /// item's first byte.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::Major;
+    ///
+    /// assert_eq!(Major::Map.as_bits(), 5);
+    /// ```
+    #[must_use]
+    pub const fn as_bits(self) -> u8 {
+        match self {
+            Self::Unsigned => MAJOR_UNSIGNED,
+            Self::Negative => MAJOR_NEGATIVE,
+            Self::Bytes => MAJOR_BYTES,
+            Self::Text => MAJOR_TEXT,
+            Self::Array => MAJOR_ARRAY,
+            Self::Map => MAJOR_MAP,
+            Self::Tag => MAJOR_TAG,
+            Self::Simple => MAJOR_SIMPLE,
+        }
+    }
+
+    /// The major type named by the top three bits of `byte`.
+    ///
+    /// All eight possible values name a major type, so this is total: it cannot
+    /// fail and cannot panic.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::Major;
+    ///
+    /// assert_eq!(Major::from_initial_byte(0xa1), Major::Map);
+    /// ```
+    #[must_use]
+    pub const fn from_initial_byte(byte: u8) -> Self {
+        Self::from_bits(byte >> 5)
+    }
+
+    /// The major type named by the low three bits of `bits`.
+    ///
+    /// Takes the major type number rather than a whole initial byte, for the
+    /// decoder's internal paths that have already split the header.
+    pub(crate) const fn from_bits(bits: u8) -> Self {
+        match bits & 0x07 {
+            MAJOR_UNSIGNED => Self::Unsigned,
+            MAJOR_NEGATIVE => Self::Negative,
+            MAJOR_BYTES => Self::Bytes,
+            MAJOR_TEXT => Self::Text,
+            MAJOR_ARRAY => Self::Array,
+            MAJOR_MAP => Self::Map,
+            MAJOR_TAG => Self::Tag,
+            // Only MAJOR_SIMPLE remains; written as a wildcard so the match is
+            // exhaustive without an unreachable arm, since panic aborts here.
+            _ => Self::Simple,
+        }
+    }
+
+    /// The RFC 8949 name of this major type, for diagnostics.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::Major;
+    ///
+    /// assert_eq!(Major::Text.name(), "text string");
+    /// ```
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Unsigned => "unsigned integer",
+            Self::Negative => "negative integer",
+            Self::Bytes => "byte string",
+            Self::Text => "text string",
+            Self::Array => "array",
+            Self::Map => "map",
+            Self::Tag => "tag",
+            Self::Simple => "simple or float value",
+        }
+    }
+}
+
+impl core::fmt::Display for Major {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.name())
+    }
+}
 
 // Largest possible length of a CBOR header (Major Type + Additional Information + Length)
 pub(crate) const MAX_HEADER_LEN: usize = 9;
@@ -269,10 +427,54 @@ pub enum EncodeError {
     /// A duplicate map key was detected during deterministic encoding.
     #[error("duplicate map key")]
     DuplicateKey,
+    /// A map opened with [`Encoder::map_presorted`] or
+    /// [`Encoder::map_with_len_presorted`] was given keys that are not in RFC
+    /// 8949 section 4.2.1 bytewise order.
+    ///
+    /// Those entry points ask the caller to supply keys already in canonical
+    /// order so that the encoder can verify rather than sort, which needs no
+    /// scratch buffer. This is what the encoder reports when the promise is not
+    /// kept. Use [`Encoder::map`] or [`Encoder::map_with_len`] on a deterministic
+    /// encoder to have the keys sorted instead.
+    #[error("map keys supplied out of canonical order")]
+    KeysNotSorted,
+    /// An item borrowed from a decoder and passed back for re-encoding could not
+    /// be re-read.
+    ///
+    /// The decoder's view types - [`Item`], [`Array`], [`Map`] and
+    /// [`TaggedItem`] - borrow their content as encoded bytes and only decode it
+    /// on demand, so a defect that the original decode walked past can surface
+    /// here instead: invalid UTF-8 inside a text string, for instance, which is
+    /// not checked when a subtree is skipped. The wrapped [`DecodeError`] says
+    /// what was wrong with the borrowed bytes.
+    #[error("malformed CBOR item passed through for re-encoding: {0}")]
+    MalformedItem(DecodeError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
 /// Errors returned while decoding CBOR data.
+///
+/// The variants fall on two axes, and the distinction matters to anything that
+/// has to explain a failure to a human:
+///
+/// - *the input is not CBOR* --- [`UnexpectedEof`](DecodeError::UnexpectedEof),
+///   [`InvalidAdditionalInfo`](DecodeError::InvalidAdditionalInfo),
+///   [`IndefiniteLength`](DecodeError::IndefiniteLength),
+///   [`InvalidUtf8`](DecodeError::InvalidUtf8),
+///   [`TrailingBytes`](DecodeError::TrailingBytes),
+///   [`NestingTooDeep`](DecodeError::NestingTooDeep);
+/// - *the input is valid CBOR but not what was asked for* ---
+///   [`TypeMismatch`](DecodeError::TypeMismatch),
+///   [`UnexpectedItem`](DecodeError::UnexpectedItem),
+///   [`OutOfRange`](DecodeError::OutOfRange).
+///
+/// [`FloatDisabled`](DecodeError::FloatDisabled) is on neither axis: the input
+/// is CBOR and matches, but this build cannot represent it.
+///
+/// The enum is `#[non_exhaustive]`, so later releases can add variants --- a
+/// byte offset carried alongside the cause is the expected next addition ---
+/// without that being a breaking change.
+#[non_exhaustive]
 pub enum DecodeError {
     /// End of buffer reached before fully decoding CBOR item.
     #[error("unexpected end of CBOR input")]
@@ -292,7 +494,32 @@ pub enum DecodeError {
     /// Floating point values found and feature "float" is not enabled.
     #[error("float values require the 'float' feature")]
     FloatDisabled,
-    /// Unexpected item type found during decode
+    /// The input is well-formed CBOR, but its major type is not the one that
+    /// was asked for.
+    ///
+    /// This is a schema violation, not a malformed document, and it is the
+    /// error a generated decoder reports when a document does not match the
+    /// CDDL it was generated from.
+    ///
+    /// Where more than one major type would have been accepted --- a CDDL `int`
+    /// admits both unsigned and negative integers, for instance --- `expected`
+    /// names the first of them. `found` is always exact.
+    #[error("expected {expected}, found {found}")]
+    TypeMismatch {
+        /// The major type that was asked for.
+        expected: Major,
+        /// The major type actually present in the input.
+        found: Major,
+    },
+    /// The input is well-formed CBOR of the major type that was asked for, but
+    /// is still not the expected item.
+    ///
+    /// Also a schema violation. It is reported where the major type is too
+    /// coarse to carry the distinction: CBOR `false`, `null`, `undefined`, the
+    /// simple values and the floats all share major type 7, so asking for
+    /// `null` and finding `undefined` is this error rather than a
+    /// [`TypeMismatch`](DecodeError::TypeMismatch). Array and map arity
+    /// mismatches are reported the same way.
     #[error("unexpected CBOR item type")]
     UnexpectedItem,
     /// Out of range for conversion

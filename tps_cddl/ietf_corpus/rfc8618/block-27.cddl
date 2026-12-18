@@ -1,0 +1,5 @@
+QueryResponseTransportFlagValues = &(
+    query-trailingdata : 5,
+) / TransportFlagValues
+QueryResponseTransportFlags =
+    uint .bits QueryResponseTransportFlagValues

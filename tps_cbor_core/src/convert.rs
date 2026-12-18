@@ -166,8 +166,8 @@ pub fn edn_fragment_to_cbor(text: &str) -> Result<Vec<u8>> {
 ///
 /// `None` covers both "decodes to something that is not a byte string" and "does not decode",
 /// because the one caller treats them identically. [`tps_minicbor::Decoder::next_bytes`] exists but
-/// reports a non-byte-string as `InvalidAdditionalInfo`, which would be a misleading error for a
-/// case that is not an error here.
+/// reports a non-byte-string as an error -- `DecodeError::TypeMismatch` -- and that is not an error
+/// here.
 pub fn bstr_payload(cbor: &[u8]) -> Option<&[u8]> {
     match Decoder::new(cbor).next() {
         Ok(Item::Bytes(payload)) => Some(payload),
@@ -282,7 +282,7 @@ pub fn hex_dump(bytes: &[u8]) -> String {
 /// Render `bytes` as a hex dump with `bytes_per_row` bytes per row.
 ///
 /// Each row is `oooooooo  hh hh .. hh  hh .. hh  |ascii`, with an extra space every
-/// [`GROUP`] bytes and unprintable bytes shown as `.` in the ASCII gutter. A short final row is
+/// `GROUP` bytes and unprintable bytes shown as `.` in the ASCII gutter. A short final row is
 /// padded so the gutter stays aligned.
 ///
 /// `bytes_per_row` of zero yields an empty string rather than looping forever.

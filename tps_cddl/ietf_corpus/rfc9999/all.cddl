@@ -1,0 +1,112 @@
+
+start = cmw
+
+cmw = json-cmw / cbor-cmw
+
+json-cmw = json-record / json-collection
+cbor-cmw = cbor-record / cbor-collection / $cbor-tag
+
+
+json-record = [
+  type: media-type
+  value: base64url-string
+  ? ind: uint .bits cm-type
+]
+
+cbor-record = [
+  type: coap-content-format-type / media-type
+  value: bytes
+  ? ind: uint .bits cm-type
+]
+
+
+cm-type = &(
+  reference-values: 0
+  endorsements: 1
+  evidence: 2
+  attestation-results: 3
+  appraisal-policy: 4
+)
+
+
+tag-cm-cbor<tn, fmt> = #6.<tn>(bytes .cbor fmt)
+
+tag-cm-data<tn> = #6.<tn>(bytes)
+
+
+$cbor-tag /= tag-cm-cbor<1668612069, my-evidence>
+
+my-evidence = {
+  &(eat_nonce: 10) => bytes .size (8..64)
+}
+
+
+$cbor-tag /= tag-cm-data<1668612070>
+
+
+json-collection = {
+  ? "__cmwc_t": ~uri / oid
+  + &(label: text) => json-cmw
+}
+
+cbor-collection = {
+  ? "__cmwc_t": ~uri / oid
+  + &(label: (int / text)) => cbor-cmw
+}
+
+
+signed-cbor-cmw = [
+  protected: bytes .cbor signed-cbor-cmw-protected-hdr
+  unprotected: signed-cbor-cmw-unprotected-hdr
+  payload: bytes .cbor cbor-cmw
+  signature: bytes
+]
+
+
+signed-cbor-cmw-protected-hdr = {
+  1 => int                            ; alg
+  3 => "application/cmw+cbor" / 273   ; cty
+  * cose.label => cose.values
+}
+
+signed-cbor-cmw-unprotected-hdr = {
+  * cose.label => cose.values
+}
+
+cose.label = int / text
+cose.values = any
+
+
+signed-json-cmw = jws-flattened-json / jws-compact
+
+jws-flattened-json = {
+  "protected": protected
+  ? "header": unprotected
+  "payload": payload
+  "signature": signature
+}
+
+jws-compact =
+  (((protected .cat ".") .cat payload) .cat ".") .cat signature
+
+protected = text .b64u (text .json signed-json-cmw-protected-hdr)
+unprotected = text .b64u (text .json signed-json-cmw-unprotected-hdr)
+payload = text .b64u (text .json json-cmw)
+signature = text .b64u bytes
+
+
+signed-json-cmw-protected-hdr = {
+  "alg": text
+  "cty": "application/cmw+json"
+  * text => text
+}
+
+signed-json-cmw-unprotected-hdr = {
+  * text => text
+}
+
+
+$cbor-tag /= tag-cm-cbor<1668547091, cbor-collection>
+$cbor-tag /= tag-cm-cbor<1668547092, signed-cbor-cmw>
+$cbor-tag /= tag-cm-data<1668547093> ; bytes(cmw+json collection)
+$cbor-tag /= tag-cm-data<1668547094> ; bytes(cmw+jws)

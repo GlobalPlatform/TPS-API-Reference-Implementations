@@ -1,0 +1,21 @@
+
+start = COSE_Countersignature_Tagged / Internal_Types
+
+; This is defined to make the tool quieter:
+Internal_Types = Countersign_structure / COSE_Countersignature0
+
+
+CountersignatureV2_header = (
+    ? 11 => COSE_Countersignature / [+ COSE_Countersignature]
+)
+
+Countersignature0V2_header = (
+    ? 12 => COSE_Countersignature0
+)
+
+
+COSE_Countersignature_Tagged = #6.19(COSE_Countersignature)
+COSE_Countersignature = COSE_Signature
+
+
+COSE_Countersignature0 = bstr

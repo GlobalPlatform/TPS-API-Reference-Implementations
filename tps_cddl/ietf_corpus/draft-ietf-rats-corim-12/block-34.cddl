@@ -1,0 +1,7 @@
+
+;# import rfc9393 as coswid
+
+version-map = {
+  &(version: 0) => text
+  ? &(version-scheme: 1) => coswid.$version-scheme
+}

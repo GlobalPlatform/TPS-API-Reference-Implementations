@@ -1,0 +1,5 @@
+
+COSE_Sign_Args = {
+    3 ^ => tstr / int,  ; alg
+    * label => values,
+}

@@ -1,0 +1,4 @@
+
+country-rdn = {country-oid => country-value}
+country-oid = bytes .sdnvseq [85, 4, 6]
+country-value = text .size 2

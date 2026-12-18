@@ -1,0 +1,63 @@
+
+ccf-leaf = [
+  ; Byte string of size HASH_SIZE(32)
+  internal-transaction-hash: bstr .size 32
+
+  ; Text string of at most 1024 bytes
+  internal-evidence: tstr .size (1..1024)
+
+  ; Byte string of size HASH_SIZE(32)
+  data-hash: bstr .size 32
+]
+
+
+ccf-proof-element = [
+  ; Position of the element
+  left: bool
+
+  ; Hash of the proof element: byte string of size HASH_SIZE(32)
+  hash: bstr .size 32
+]
+
+ccf-inclusion-proof = bstr .cbor {
+  &(leaf: 1) => ccf-leaf
+  &(path: 2) => [* ccf-proof-element]
+}
+
+
+ccf-consistency-proof = bstr .cbor {
+  ; Root of the largest complete subtree containing
+  ; the last transaction of the older tree
+  &(anchor: 1) => bstr .size 32
+
+  ; Siblings from the anchor to the newer root
+  &(path: 2) => [+ ccf-proof-element]
+}
+
+
+protected-header-map = {
+  &(alg: 1) => int
+  &(vds: 395) => TBD_1
+  * cose-label => cose-value
+}
+
+TBD_1 = 2 ; Requested assignment for CCF_LEDGER_SHA256
+
+
+inclusion-proof = ccf-inclusion-proof
+inclusion-proofs = [ + inclusion-proof ]
+
+consistency-proof = ccf-consistency-proof
+consistency-proofs = [ + consistency-proof ]
+
+verifiable-proofs = {
+  &(inclusion-proof: -1) => inclusion-proofs
+  ? &(consistency-proof: -2) => consistency-proofs
+  //
+  &(consistency-proof: -2) => consistency-proofs
+}
+
+unprotected-header-map = {
+  &(vdp: 396) => verifiable-proofs
+  * cose-label => cose-value
+}

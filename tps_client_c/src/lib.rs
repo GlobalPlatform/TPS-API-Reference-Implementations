@@ -47,15 +47,13 @@ use tps_client_common::c_structs::{
 };
 
 /***************************************************************************************************
- * Debug tracing support under `trace` feature
+ * No `trace` feature here: see Cargo.toml
  **************************************************************************************************/
-#[cfg(feature = "trace")]
-use func_trace::trace;
-#[cfg(feature = "trace")]
-use std::println;
-
-#[cfg(feature = "trace")]
-func_trace::init_depth_var!();
+// This crate deliberately has no `trace` feature, unlike `tps_client_api`, which keeps its
+// `#[cfg_attr(feature = "trace", trace)]` sites. Every function below carries
+// `#[unsafe(no_mangle)]`, and `func_trace`'s attribute macro is built on `syn` 1.0, which predates
+// edition 2024's unsafe attributes and cannot parse one -- it reports
+// `expected one of: fn, impl, mod` on the whole item. See Cargo.toml for the full reasoning.
 
 /***************************************************************************************************
  * C language API
@@ -84,7 +82,6 @@ type c_size = usize;
 ///   successful call to [`TPSC_InitializeTransaction`]).
 ///
 #[unsafe(no_mangle)]
-#[cfg_attr(feature = "trace", trace)]
 pub unsafe extern "C" fn TPSC_CancelTransaction(transaction: *mut MessageBuffer) -> u32 {
     if let Some(transact) = unsafe { (transaction as *mut MessageBuf).as_ref() } {
         match cancel_transaction(transact) {
@@ -108,7 +105,6 @@ pub unsafe extern "C" fn TPSC_CancelTransaction(transaction: *mut MessageBuffer)
 ///   that [`TPSC_OpenSession`] was called with, so a `session` not obtained that way causes
 ///   undefined behavior when dereferenced here, rather than a safe `TPSC_ERROR_*` return.
 #[unsafe(no_mangle)]
-#[cfg_attr(feature = "trace", trace)]
 pub unsafe extern "C" fn TPSC_CloseSession(session: *mut Session) -> u32 {
     if let Some(sess) = unsafe { session.as_mut() } {
         match close_session(sess) {
@@ -140,7 +136,6 @@ pub unsafe extern "C" fn TPSC_CloseSession(session: *mut Session) -> u32 {
 ///   connector behind this session to write past the real allocation. This is an accepted risk,
 ///   mitigated only by this documented caller obligation, not by any runtime check.
 #[unsafe(no_mangle)]
-#[cfg_attr(feature = "trace", trace)]
 pub unsafe extern "C" fn TPSC_ExecuteTransaction(
     session: *const Session,
     send_buf: *const MessageBuffer,
@@ -177,7 +172,6 @@ pub unsafe extern "C" fn TPSC_ExecuteTransaction(
 ///
 /// - `transaction` is allocated, properly aligned and initialized.
 #[unsafe(no_mangle)]
-#[cfg_attr(feature = "trace", trace)]
 pub unsafe extern "C" fn TPSC_FinalizeTransaction(transaction: *mut MessageBuffer) -> u32 {
     if let Some(trans) = unsafe { transaction.as_mut() } {
         if trans.imp.check() {
@@ -206,7 +200,6 @@ pub unsafe extern "C" fn TPSC_FinalizeTransaction(transaction: *mut MessageBuffe
 ///   allocation on the receive side; an accepted risk, mitigated only by this documented caller
 ///   obligation.
 #[unsafe(no_mangle)]
-#[cfg_attr(feature = "trace", trace)]
 pub unsafe extern "C" fn TPSC_InitializeTransaction(
     transaction: *mut MessageBuffer,
     buffer: *mut u8,
@@ -244,7 +237,6 @@ pub unsafe extern "C" fn TPSC_InitializeTransaction(
 /// - `connection_data`, if not NULL, is properly aligned and initialized
 /// - `session` is properly allocated and aligned. It is not expected to be initialized on entry.
 #[unsafe(no_mangle)]
-#[cfg_attr(feature = "trace", trace)]
 pub unsafe extern "C" fn TPSC_OpenSession(
     service: *const UUID,
     connection_method: u32,
@@ -285,7 +277,6 @@ pub unsafe extern "C" fn TPSC_OpenSession(
 /// is not possible for the code to catch initialization and/or alignment errors, where
 /// initialization and/or alignment are required.
 #[unsafe(no_mangle)]
-#[cfg_attr(feature = "trace", trace)]
 pub unsafe extern "C" fn TPSC_DiscoverServices(
     service_selector: *const ServiceSelector,
     no_of_services: *mut c_size,

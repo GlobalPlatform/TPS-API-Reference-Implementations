@@ -1,0 +1,189 @@
+
+;;; *** undefined: $$ear-extension
+;;; *** undefined: $$ear-appraisal-extension
+EAR = {
+  eat.profile-label => "tag:ietf.org,2026:rats/ear#05",
+  ? status-label => ar4si.trustworthiness-tier,
+  ? status-details-label => details-type,
+  eat.iat-claim-label => ~eat.time-int,
+  ? eat.exp-claim-label => ~eat.time-int,
+  verifier-id-label => ar4si.verifier-id,
+  ? raw-evidence-label => cmw-record,
+  eat.submods-label => {+ text => $submod-value},
+  ? eat.nonce-label => eat.nonce-type,
+  ? topology-label => topology-type,
+  ? input-digest-label => mc.digest,
+  * $$ear-extension,
+}
+cmw-record = eat.JC<cmw.json-record, cmw.cbor-record>
+$submod-value /= EAR-appraisal / EAR / eat.Nested-Token
+raw-evidence-label = eat.JC<"ear_raw_evidence", 1002>
+verifier-id-label = eat.JC<"ear_verifier_id", 1004>
+topology-label = eat.JC<"ear_device_topology", 1007>
+input-digest-label = eat.JC<"ear_input_digest", 1008>
+EAR-appraisal = {
+  ? eat.profile-label => eat.general-uri / eat.general-oid,
+  status-label => ar4si.trustworthiness-tier,
+  ? status-details-label => details-type,
+  ? trustworthiness-vector-label => ar4si.trustworthiness-vector,
+  ? trustworthiness-vector-details-label => trustworthiness-vector-details,
+  ? appraisal-policy-ids-label => [+ text],
+  ? eat.nonce-label => eat.nonce-type,
+  ? attester-claims-label => claims-map-type,
+  ? verifier-claims-label => claims-map-type,
+  ? endorser-claims-label => supply-chain-claims-type,
+  ? reference-value-provider-claims-label => supply-chain-claims-type,
+  * $$ear-appraisal-extension,
+}
+status-label = eat.JC<"ear_status", 1000>
+trustworthiness-vector-label = eat.JC<"ear_trustworthiness_vector", 1001>
+status-details-label = eat.JC<"ear_status_details", 1010>
+trustworthiness-vector-details-label = eat.JC<"ear_trustworthiness_vector_details", 1011>
+details-type = [+ text]
+trustworthiness-vector-details = ar4si.non-empty<{
+    ? ar4si.instance-identity-label => details-type,
+    ? ar4si.configuration-label => details-type,
+    ? ar4si.executables-label => details-type,
+    ? ar4si.file-system-label => details-type,
+    ? ar4si.hardware-label => details-type,
+    ? ar4si.runtime-opaque-label => details-type,
+    ? ar4si.storage-opaque-label => details-type,
+    ? ar4si.sourced-data-label => details-type,
+}>
+appraisal-policy-ids-label = eat.JC<"ear_appraisal_policy_ids", 1003>
+attester-claims-label = eat.JC<"ear_attester_claims", 1005>
+verifier-claims-label = eat.JC<"ear_verifier_claims", 1006>
+endorser-claims-label = eat.JC<"ear_endorser_claims", 1008>
+reference-value-provider-claims-label = eat.JC<"ear_reference_value_provider_claims", 1009>
+supply-chain-claims-type = {+ text => claims-map-type}
+claims-map-type = eat.JC<claims-map-type-json, claims-map-type-cbor>
+claims-map-type-json = {+ text => any}
+claims-map-type-cbor = {+ (text / int) => any}
+topology-type = {+ text => [+ text]}
+eat.JC<J, C> = eat.JSON-ONLY<J> / eat.CBOR-ONLY<C>
+eat.JSON-ONLY<J> = J .feature "json"
+eat.CBOR-ONLY<C> = C .feature "cbor"
+ar4si.non-empty<M> = M .within ({+ any => any})
+ar4si.trustworthiness-tier /= ar4si.trustworthiness-tier-none-label / ar4si.trustworthiness-tier-affirming-label / ar4si.trustworthiness-tier-warning-label / ar4si.trustworthiness-tier-contraindicated-label / ar4si.trustworthiness-tier-incomplete-label
+ar4si.verifier-id = {
+  ar4si.developer-label => text,
+  ar4si.build-label => text,
+}
+ar4si.trustworthiness-vector = ar4si.non-empty<{
+    ? ar4si.instance-identity-label => ar4si.trustworthiness-claim,
+    ? ar4si.configuration-label => ar4si.trustworthiness-claim,
+    ? ar4si.executables-label => ar4si.trustworthiness-claim,
+    ? ar4si.file-system-label => ar4si.trustworthiness-claim,
+    ? ar4si.hardware-label => ar4si.trustworthiness-claim,
+    ? ar4si.runtime-opaque-label => ar4si.trustworthiness-claim,
+    ? ar4si.storage-opaque-label => ar4si.trustworthiness-claim,
+    ? ar4si.sourced-data-label => ar4si.trustworthiness-claim,
+}>
+ar4si.instance-identity-label = ar4si.JC<"instance-identity", 0>
+ar4si.configuration-label = ar4si.JC<"configuration", 1>
+ar4si.executables-label = ar4si.JC<"executables", 2>
+ar4si.file-system-label = ar4si.JC<"file-system", 3>
+ar4si.hardware-label = ar4si.JC<"hardware", 4>
+ar4si.runtime-opaque-label = ar4si.JC<"runtime-opaque", 5>
+ar4si.storage-opaque-label = ar4si.JC<"storage-opaque", 6>
+ar4si.sourced-data-label = ar4si.JC<"sourced-data", 7>
+ar4si.JC<J, C> = ar4si.JSON-ONLY<J> / ar4si.CBOR-ONLY<C>
+ar4si.JSON-ONLY<J> = J .feature "json"
+ar4si.CBOR-ONLY<C> = C .feature "cbor"
+ar4si.trustworthiness-tier-none-label = ar4si.JC<"none", 0>
+ar4si.trustworthiness-tier-affirming-label = ar4si.JC<"affirming", 2>
+ar4si.trustworthiness-tier-warning-label = ar4si.JC<"warning", 32>
+ar4si.trustworthiness-tier-contraindicated-label = ar4si.JC<"contraindicated", 96>
+ar4si.trustworthiness-tier-incomplete-label = ar4si.JC<"incomplete", 127>
+ar4si.developer-label = ar4si.JC<"developer", 0>
+ar4si.build-label = ar4si.JC<"build", 1>
+ar4si.trustworthiness-claim = -128 .. 127
+cmw.json-record = [
+  type: cmw.media-type,
+  value: cmw.base64url-string,
+  ? ind: uint .bits cmw.cm-type,
+]
+cmw.cbor-record = [
+  type: cmw.coap-content-format-type / cmw.media-type,
+  value: bytes,
+  ? ind: uint .bits cmw.cm-type,
+]
+cmw.media-type = text .abnf ("Content-Type" .cat cmw.Content-Type-ABNF)
+cmw.base64url-string = text .regexp "[A-Za-z0-9_-]+"
+cmw.cm-type = &(
+  reference-values: 0,
+  endorsements: 1,
+  evidence: 2,
+  attestation-results: 3,
+  appraisal-policy: 4,
+)
+cmw.coap-content-format-type = uint .size 2
+cmw.Content-Type-ABNF = '
+
+Content-Type   = Media-Type-Name *( *SP ";" *SP parameter )
+parameter      = token "=" ( token / quoted-string )
+
+token          = 1*tchar
+tchar          = "!" / "#" / "$" / "%" / "&" / "\'" / "*"
+               / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~"
+               / DIGIT / ALPHA
+quoted-string  = %x22 *( qdtext / quoted-pair ) %x22
+qdtext         = SP / %x21 / %x23-5B / %x5D-7E
+quoted-pair    = "\\" ( SP / VCHAR )
+
+Media-Type-Name = type-name "/" subtype-name
+
+type-name = restricted-name
+subtype-name = restricted-name
+
+restricted-name = restricted-name-first *126restricted-name-chars
+restricted-name-first  = ALPHA / DIGIT
+restricted-name-chars  = ALPHA / DIGIT / "!" / "#" /
+                         "$" / "&" / "-" / "^" / "_"
+restricted-name-chars =/ "." ; Characters before first dot always
+                             ; specify a facet name
+restricted-name-chars =/ "+" ; Characters after last plus always
+                             ; specify a structured syntax suffix
+
+DIGIT     =  %x30-39           ; 0 - 9
+POS-DIGIT =  %x31-39           ; 1 - 9
+ALPHA     =  %x41-5A / %x61-7A ; A - Z / a - z
+SP        =  %x20
+VCHAR     =  %x21-7E           ; printable ASCII (no SP)
+'
+mc.digest = [
+  alg: int / text,
+  val: mc.digest-value-type,
+]
+mc.digest-value-type = mc.eat.JC<mc.bytes-b64u, bytes>
+mc.eat.JC<J, C> = mc.eat.JSON-ONLY<J> / mc.eat.CBOR-ONLY<C>
+mc.eat.JSON-ONLY<J> = J .feature "json"
+mc.eat.CBOR-ONLY<C> = C .feature "cbor"
+mc.bytes-b64u = text .b64u bytes
+eat.profile-label = eat.JC<"eat_profile", 265>
+eat.iat-claim-label = eat.JC<"iat", 6>
+eat.time-int = #6.1(int)
+eat.exp-claim-label = eat.JC<"exp", 4>
+eat.submods-label = eat.JC<"submods", 266>
+eat.nonce-label = eat.JC<"eat_nonce", 10>
+eat.nonce-type = eat.JC<tstr .size (8 .. 88), bstr .size (8 .. 64)>
+eat.Nested-Token = eat.CBOR-Nested-Token / eat.JSON-Selector
+eat.general-uri = eat.JC<text, ~uri>
+eat.general-oid = eat.JC<eat.json-oid, ~eat.oid>
+eat.CBOR-Nested-Token = eat.JSON-Token-Inside-CBOR-Token / eat.CBOR-Token-Inside-CBOR-Token
+eat.JSON-Selector = eat.$JSON-Selector
+eat.json-oid = tstr .regexp "([0-2])((\\.0)|(\\.[1-9][0-9]*))*"
+eat.oid = #6.111(bstr)
+eat.JSON-Token-Inside-CBOR-Token = tstr
+eat.CBOR-Token-Inside-CBOR-Token = bstr .cbor eat.$CBOR-Tagged-Token
+eat.$JSON-Selector /= [
+    type: "JWT",
+    nested-token: eat.JWT-Message,
+] / [
+    type: "CBOR",
+    nested-token: eat.CBOR-Token-Inside-JSON-Token,
+]
+eat.$CBOR-Tagged-Token /= #6.61(bstr) / #6.18(bstr) / #6.17(bstr) / #6.16(bstr)
+eat.JWT-Message = tstr .regexp "[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*"
+eat.CBOR-Token-Inside-JSON-Token = eat.base64-url-text
+eat.base64-url-text = tstr .regexp "[A-Za-z0-9_-]+"

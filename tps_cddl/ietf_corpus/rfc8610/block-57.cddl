@@ -1,0 +1,4 @@
+timer = {
+  time: uint,
+  ? displayed-step: (number .gt 0) .default 1
+}

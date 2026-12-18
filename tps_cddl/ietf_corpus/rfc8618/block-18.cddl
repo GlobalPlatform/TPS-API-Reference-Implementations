@@ -1,0 +1,9 @@
+;
+; The (mandatory) preamble to a Block.
+;
+BlockPreamble = {
+    ? earliest-time          => Timestamp,
+    ? block-parameters-index => uint .default 0,
+}
+earliest-time          = 0
+block-parameters-index = 1

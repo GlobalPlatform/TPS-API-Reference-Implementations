@@ -83,7 +83,7 @@ fn readme_decode_impl() {
         fn decode(d: &mut Decoder<'a>) -> Result<Self, DecodeError> {
             let len = d.array_len()?;
             if len != 2 {
-                return Err(DecodeError::InvalidAdditionalInfo);
+                return Err(DecodeError::UnexpectedItem);
             }
             let x = i32::decode(d)?;
             let y = i32::decode(d)?;

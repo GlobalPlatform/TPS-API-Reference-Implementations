@@ -14,6 +14,9 @@
       <package file="$PROJECT_DIR$/tps_cbor_core">
         <feature name="default" enabled="true" />
       </package>
+      <package file="$PROJECT_DIR$/tps_cbor_mcp">
+        <feature name="default" enabled="true" />
+      </package>
       <package file="$PROJECT_DIR$/tps_cbor_tui">
         <feature name="default" enabled="true" />
       </package>
@@ -59,39 +62,14 @@
     </cargoProject>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="tps_client_c, tps_client_api, tps_connector, rot13_connector, rot13_service bump to v0.10.&#10;- Extensive code review (AI assisted). Several safety fixes.&#10;- Expanded documentation including safety findings.&#10;- Missing files from previous check-ins.">
-      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
+    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="MCP Server.">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/deny.toml" beforeDir="false" afterPath="$PROJECT_DIR$/deny.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/app.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/app.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/cose_ops.rs" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/error.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/error.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/highlight/edn.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/highlight/edn.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/keystore.rs" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/main.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/ui/cbor_view.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/ui/cbor_view.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/ui/cose_sign.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/ui/cose_sign.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/ui/keystore_view.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/ui/keystore_view.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/ui/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/ui/mod.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/ui/text_editor.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/ui/text_editor.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/ui/wrap.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/ui/wrap.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/validate.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/validate.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/tests/e2e_workflow6.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/tests/e2e_workflow6.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cddl/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cddl/src/cbor_check.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/src/cbor_check.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cddl/src/error.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/src/error.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cddl/src/json_check.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/src/json_check.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cddl/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/src/main.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_client_c/tpsc_client_api.h" beforeDir="false" afterPath="$PROJECT_DIR$/tps_client_c/tpsc_client_api.h" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_connector/tpsc_connector_api.h" beforeDir="false" afterPath="$PROJECT_DIR$/tps_connector/tpsc_connector_api.h" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_minicbor/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tps_minicbor/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_ts_highlight_tool/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tps_ts_highlight_tool/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_ts_highlight_tool/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_ts_highlight_tool/src/main.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tree-sitter-cddl/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tree-sitter-cddl/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tree-sitter-cddl/queries/highlights.scm" beforeDir="false" afterPath="$PROJECT_DIR$/tree-sitter-cddl/queries/highlights.scm" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cbor_mcp/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_mcp/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_cddl/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cddl/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_minicbor/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_minicbor/README.md" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -139,6 +117,8 @@
   "keyToString": {
     "ASKED_SHARE_PROJECT_CONFIGURATION_FILES": "true",
     "Cargo.Test TPS-API-Reference-Implementations.executor": "Run",
+    "Cargo.build.executor": "Run",
+    "Cargo.test.executor": "Run",
     "ModuleVcsDetector.initialDetectionPerformed": "true",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "RunOnceActivity.git.unshallow": "true",
@@ -147,6 +127,7 @@
     "codeWithMe.voiceChat.enabledByDefault": "false",
     "git-widget-placeholder": "main",
     "ignore.virus.scanning.warn.message": "true",
+    "last_opened_file_path": "C:/Users/jodonogh/Code/OpenSource/TPS-API-Reference-Implementations",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.tslint": "true",
     "node.js.selected.package.eslint": "(autodetect)",
@@ -160,7 +141,13 @@
     "vue.rearranger.settings.migration": "true"
   }
 }]]></component>
-  <component name="RunManager" selected="Cargo.Test TPS-API-Reference-Implementations">
+  <component name="RunAnythingCache">
+    <option name="myCommands">
+      <command value="cargo build" />
+      <command value="cargo test" />
+    </option>
+  </component>
+  <component name="RunManager" selected="Cargo.test">
     <configuration name="Run astdump" type="CargoCommandRunConfiguration" factoryName="Cargo Command">
       <option name="command" value="run --package tps_cddl --bin astdump" />
       <option name="workingDirectory" value="file://$PROJECT_DIR$" />
@@ -196,6 +183,48 @@
         <option name="CARGO.BUILD_TASK_PROVIDER" enabled="true" />
       </method>
     </configuration>
+    <configuration name="build" type="CargoCommandRunConfiguration" factoryName="Cargo Command" temporary="true">
+      <option name="buildProfileId" value="dev" />
+      <option name="command" value="build" />
+      <option name="workingDirectory" value="file://$PROJECT_DIR$" />
+      <envs />
+      <option name="emulateTerminal" value="true" />
+      <option name="channel" value="DEFAULT" />
+      <option name="requiredFeatures" value="true" />
+      <option name="allFeatures" value="false" />
+      <option name="withSudo" value="false" />
+      <option name="buildTarget" value="REMOTE" />
+      <option name="backtrace" value="SHORT" />
+      <option name="isRedirectInput" value="false" />
+      <option name="redirectInputPath" value="" />
+      <method v="2">
+        <option name="CARGO.BUILD_TASK_PROVIDER" enabled="true" />
+      </method>
+    </configuration>
+    <configuration name="test" type="CargoCommandRunConfiguration" factoryName="Cargo Command" temporary="true">
+      <option name="buildProfileId" value="test" />
+      <option name="command" value="test" />
+      <option name="workingDirectory" value="file://$PROJECT_DIR$" />
+      <envs />
+      <option name="emulateTerminal" value="true" />
+      <option name="channel" value="DEFAULT" />
+      <option name="requiredFeatures" value="true" />
+      <option name="allFeatures" value="false" />
+      <option name="withSudo" value="false" />
+      <option name="buildTarget" value="REMOTE" />
+      <option name="backtrace" value="SHORT" />
+      <option name="isRedirectInput" value="false" />
+      <option name="redirectInputPath" value="" />
+      <method v="2">
+        <option name="CARGO.BUILD_TASK_PROVIDER" enabled="true" />
+      </method>
+    </configuration>
+    <recent_temporary>
+      <list>
+        <item itemvalue="Cargo.test" />
+        <item itemvalue="Cargo.build" />
+      </list>
+    </recent_temporary>
   </component>
   <component name="RustProjectSettings">
     <option name="toolchainHomeDirectory" value="$USER_HOME$/.cargo/bin" />
@@ -211,7 +240,9 @@
       <workItem from="1793034282445" duration="1170000" />
       <workItem from="1793035469161" duration="2405000" />
       <workItem from="1793037971812" duration="323000" />
-      <workItem from="1793873885380" duration="276000" />
+      <workItem from="1793873885380" duration="1160000" />
+      <workItem from="1797598189492" duration="663000" />
+      <workItem from="1797603200633" duration="10393000" />
     </task>
     <task id="LOCAL-00001" summary="Update tps_client_common and tps_error to version 0.10&#10;- Prelude to extensive (breaking) changes.&#10;- Updated dependencies and to Rust 2024.&#10;- Added README.md for tps_client_common&#10;- Added test cases&#10;- Added safety invariants to tps_client_common documentation.&#10;- Code review and tests generated with AI assistance.">
       <option name="closed" value="true" />
@@ -309,7 +340,87 @@
       <option name="project" value="LOCAL" />
       <updated>1793037896955</updated>
     </task>
-    <option name="localTasksCounter" value="13" />
+    <task id="LOCAL-00013" summary="Add tps_cbor_ide: a complete GUI IDE for CBOR based on GPUI Kit.&#10;- Tested and fully working on Windows, Linux.&#10;- Tested on MacOS 27&#10;  - File menu is merged with the system menu&#10;  - App termination is incorrectly hooked&#10;  - Otherwise working&#10;- Factored UI-independent code into tps_cbor_core&#10;- Moved tps_cbor_tui to tps_cbor_core.">
+      <option name="closed" value="true" />
+      <created>1793874183313</created>
+      <option name="number" value="00013" />
+      <option name="presentableId" value="LOCAL-00013" />
+      <option name="project" value="LOCAL" />
+      <updated>1793874183313</updated>
+    </task>
+    <task id="LOCAL-00014" summary="Cargo fmt for the complete set of crates.">
+      <option name="closed" value="true" />
+      <created>1793874367793</created>
+      <option name="number" value="00014" />
+      <option name="presentableId" value="LOCAL-00014" />
+      <option name="project" value="LOCAL" />
+      <updated>1793874367793</updated>
+    </task>
+    <task id="LOCAL-00015" summary="TPS Core libraries v0.10.2&#10;- Significant documentation improvements.&#10;- tps_minicbor&#10;  - Deterministic encoding in no_std&#10;  - Additional support for standard_tags&#10;  - Pass-through re-encoding support&#10;  - Support iterative decoding to an AST&#10;- tps_cose&#10;  - Bugfix: would previously compile with no crypto backend.">
+      <option name="closed" value="true" />
+      <created>1797608855298</created>
+      <option name="number" value="00015" />
+      <option name="presentableId" value="LOCAL-00015" />
+      <option name="project" value="LOCAL" />
+      <updated>1797608855298</updated>
+    </task>
+    <task id="LOCAL-00016" summary="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes.">
+      <option name="closed" value="true" />
+      <created>1797616752679</created>
+      <option name="number" value="00016" />
+      <option name="presentableId" value="LOCAL-00016" />
+      <option name="project" value="LOCAL" />
+      <updated>1797616752679</updated>
+    </task>
+    <task id="LOCAL-00017" summary="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes.&#10;&#10;Signed-off-by: Jeremy O'Donoghue &lt;jodonogh@qti.qualcomm.com&gt;">
+      <option name="closed" value="true" />
+      <created>1797616927628</created>
+      <option name="number" value="00017" />
+      <option name="presentableId" value="LOCAL-00017" />
+      <option name="project" value="LOCAL" />
+      <updated>1797616927628</updated>
+    </task>
+    <task id="LOCAL-00018" summary="Tree sitters. Version bump and improve docs.">
+      <option name="closed" value="true" />
+      <created>1797616971544</created>
+      <option name="number" value="00018" />
+      <option name="presentableId" value="LOCAL-00018" />
+      <option name="project" value="LOCAL" />
+      <updated>1797616971544</updated>
+    </task>
+    <task id="LOCAL-00019" summary="Version bump and docs improved.">
+      <option name="closed" value="true" />
+      <created>1797617055794</created>
+      <option name="number" value="00019" />
+      <option name="presentableId" value="LOCAL-00019" />
+      <option name="project" value="LOCAL" />
+      <updated>1797617055794</updated>
+    </task>
+    <task id="LOCAL-00020" summary="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support.">
+      <option name="closed" value="true" />
+      <created>1797617734248</created>
+      <option name="number" value="00020" />
+      <option name="presentableId" value="LOCAL-00020" />
+      <option name="project" value="LOCAL" />
+      <updated>1797617734248</updated>
+    </task>
+    <task id="LOCAL-00021" summary="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output.">
+      <option name="closed" value="true" />
+      <created>1797618539146</created>
+      <option name="number" value="00021" />
+      <option name="presentableId" value="LOCAL-00021" />
+      <option name="project" value="LOCAL" />
+      <updated>1797618539146</updated>
+    </task>
+    <task id="LOCAL-00022" summary="MCP Server.">
+      <option name="closed" value="true" />
+      <created>1797618737448</created>
+      <option name="number" value="00022" />
+      <option name="presentableId" value="LOCAL-00022" />
+      <option name="project" value="LOCAL" />
+      <updated>1797618737448</updated>
+    </task>
+    <option name="localTasksCounter" value="23" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -353,6 +464,16 @@
     <MESSAGE value="tps_minicbor v0.10. *API Breaking*.&#10;- Significant refactor of tps_minicbor with breaking API changes.&#10;- No longer parsed using nom. Faster, smaller, fewer dependencies.&#10;- no_std support. No allocator required for preferred encoding.&#10;- Support preferred encoding by default.&#10;- Deterministic decoding is an option for std targets. &#10;- Automatic calculation of array/map sized with configurable depth.&#10;- Optional float support.&#10;- No support for indefinite length objects.&#10;- No support for non-trivial NaN.&#10;- Extensive test suite includes all for RFC8949 tests&#10;&#10;55/55 unit tests pass." />
     <MESSAGE value="tps_error, tps_client_common v0.10.&#10;- Added test suite.&#10;- Added README.&#10;Claude code used in development of test suites.&#10;55/55 tests passed." />
     <MESSAGE value="tps_client_c, tps_client_api, tps_connector, rot13_connector, rot13_service bump to v0.10.&#10;- Extensive code review (AI assisted). Several safety fixes.&#10;- Expanded documentation including safety findings.&#10;- Missing files from previous check-ins." />
-    <option name="LAST_COMMIT_MESSAGE" value="tps_client_c, tps_client_api, tps_connector, rot13_connector, rot13_service bump to v0.10.&#10;- Extensive code review (AI assisted). Several safety fixes.&#10;- Expanded documentation including safety findings.&#10;- Missing files from previous check-ins." />
+    <MESSAGE value="Add tps_cbor_ide: a complete GUI IDE for CBOR based on GPUI Kit.&#10;- Tested and fully working on Windows, Linux.&#10;- Tested on MacOS 27&#10;  - File menu is merged with the system menu&#10;  - App termination is incorrectly hooked&#10;  - Otherwise working&#10;- Factored UI-independent code into tps_cbor_core&#10;- Moved tps_cbor_tui to tps_cbor_core." />
+    <MESSAGE value="Cargo fmt for the complete set of crates." />
+    <MESSAGE value="TPS Core libraries v0.10.2&#10;- Significant documentation improvements.&#10;- tps_minicbor&#10;  - Deterministic encoding in no_std&#10;  - Additional support for standard_tags&#10;  - Pass-through re-encoding support&#10;  - Support iterative decoding to an AST&#10;- tps_cose&#10;  - Bugfix: would previously compile with no crypto backend." />
+    <MESSAGE value="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes." />
+    <MESSAGE value="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes.&#10;&#10;Signed-off-by: Jeremy O'Donoghue &lt;jodonogh@qti.qualcomm.com&gt;" />
+    <MESSAGE value="Tree sitters. Version bump and improve docs." />
+    <MESSAGE value="Version bump and docs improved." />
+    <MESSAGE value="Command line tools&#10;- Machine-readable output via --json.&#10;- Add IETF test vectors for COSE.&#10;- AEAD support." />
+    <MESSAGE value="TTS CDDL tool.&#10;- Extensive bugfixes and characterization.&#10;  - Group resolution.&#10;  - Unwrap type resolution.&#10;  - Map group claims.&#10;  - Prelude fast resolution path.&#10;  - Identify and characterise CDDL where RFC8910 has different interpretations.&#10;  - Initial linting support.&#10;  &#10;- Test corpus extracted from IETF RFCs.&#10;- Initial IR design for single-pass decoders. Note that this has limitations preventing general use.&#10;- Support machine-readable output." />
+    <MESSAGE value="MCP Server." />
+    <option name="LAST_COMMIT_MESSAGE" value="MCP Server." />
   </component>
 </project>

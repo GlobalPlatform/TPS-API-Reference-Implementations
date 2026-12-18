@@ -1,0 +1,9 @@
+MalformedMessageData = {
+    ? server-address-index   => uint,
+    ? server-port            => uint,
+    ? mm-transport-flags     => TransportFlags,
+    ? mm-payload             => bstr,
+}
+; Other map key values already defined above.
+mm-transport-flags      = 2
+mm-payload              = 3

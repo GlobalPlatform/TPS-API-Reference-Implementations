@@ -1,0 +1,19 @@
+
+concise-ta-store-map = {
+ ? tastore.language => language-type
+ ? tastore.store-identity => tag-identity-map
+ tastore.environments => environment-group-list
+ ? tastore.purposes => [+ $$tas-list-purpose]
+ ? tastore.perm_claims => [+ $$claims-set-claims]
+ ? tastore.excl_claims => [+ $$claims-set-claims]
+ tastore.keys => cas-and-tas-map
+}
+
+; concise-ta-store-map indices
+tastore.language = 0
+tastore.store-identity = 1
+tastore.environment = 2
+tastore.purpose = 3
+tastore.perm_claims = 4
+tastore.excl_claims = 5
+tastore.keys = 6

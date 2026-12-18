@@ -1,0 +1,4 @@
+g = (
+  "name": tstr,
+  age: int,  ; "age" is a bareword
+)

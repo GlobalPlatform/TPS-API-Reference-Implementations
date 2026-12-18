@@ -1,0 +1,4 @@
+ResponseProcessingFlagValues = &(
+    from-cache : 0,
+)
+ResponseProcessingFlags = uint .bits ResponseProcessingFlagValues

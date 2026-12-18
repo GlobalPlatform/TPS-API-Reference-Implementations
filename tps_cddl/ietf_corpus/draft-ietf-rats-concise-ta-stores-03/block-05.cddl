@@ -1,0 +1,13 @@
+
+environment-group-list = [* environment-group-list-map]
+
+environment-group-list-map = {
+  ? tastore.environment_map => environment-map,
+  ? tastore.concise_swid_tag => abbreviated-swid-tag,
+  ? tastore.named_ta_store => named-ta-store,
+}
+
+; environment-group-list-map indices
+tastore.environment_map = 0
+tastore.abbreviated_swid_tag = 1
+tastore.named_ta_store = 2

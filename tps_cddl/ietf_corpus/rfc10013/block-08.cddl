@@ -1,0 +1,44 @@
+
+measured-component = {
+  component-id-label => component-id,
+  measurement,
+  ? authorities-label => [+ authority-id-type],
+  ? flags-label => flags-type,
+}
+measurement //= (digested-measurement-label => digest // raw-measurement-label => bytes)
+authority-id-type = eat.JC<bytes-b64u, bytes>
+flags-type = eat.JC<bytes8-b64u, bytes8>
+component-id = [
+  name: text,
+  ? version: version,
+]
+version = [
+  val: text,
+  ? scheme: coswid.$version-scheme,
+]
+digest = [
+  alg: int / text,
+  val: digest-value-type,
+]
+digest-value-type = eat.JC<bytes-b64u, bytes>
+bytes-b64u = text .b64u bytes
+bytes8 = bytes .size 8
+bytes8-b64u = text .b64u bytes8
+component-id-label = eat.JC<"id", 1>
+digested-measurement-label = eat.JC<"digested-measurement", 2>
+raw-measurement-label = eat.JC<"raw-measurement", 5>
+authorities-label = eat.JC<"authorities", 3>
+flags-label = eat.JC<"flags", 4>
+mc-cbor = bytes .cbor measured-component
+mc-json = text .json measured-component
+$measurements-body-cbor /= mc-cbor / mc-json
+$measurements-body-json /= mc-json / text .b64u mc-cbor
+eat.JSON-ONLY<J> = J .feature "json"
+eat.CBOR-ONLY<C> = C .feature "cbor"
+eat.JC<J, C> = eat.JSON-ONLY<J> / eat.CBOR-ONLY<C>
+coswid.$version-scheme /= coswid.multipartnumeric / coswid.multipartnumeric-suffix / coswid.alphanumeric / coswid.decimal / coswid.semver / int / text
+coswid.multipartnumeric = 1
+coswid.multipartnumeric-suffix = 2
+coswid.alphanumeric = 3
+coswid.decimal = 4
+coswid.semver = 16384

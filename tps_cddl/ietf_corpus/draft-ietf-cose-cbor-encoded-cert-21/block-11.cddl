@@ -1,0 +1,4 @@
+
+GeneralName = ( GeneralNameType : int, GeneralNameValue : any )
+GeneralNames = [ + GeneralName ]
+SubjectAltName = GeneralNames / text

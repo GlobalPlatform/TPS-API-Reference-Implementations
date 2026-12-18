@@ -1,0 +1,8 @@
+QueryResponseType = &(
+    stub      : 0,
+    client    : 1,
+    resolver  : 2,
+    auth      : 3,
+    forwarder : 4,
+    tool      : 5,
+)

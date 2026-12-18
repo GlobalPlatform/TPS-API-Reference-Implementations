@@ -1,0 +1,211 @@
+
+;# import comid-autogen
+
+coserv = {
+  &(profile: 0) => profile
+  &(query: 1) => query
+  ? &(results: 2) => results
+}
+
+profile = comid.oid-type / ~uri
+
+
+;# import comid-autogen
+;# import corim-autogen
+;# import rfc9393 as coswid
+
+query = {
+ ( environment-query // rim-query )
+}
+
+environment-query = (
+  &(artifact-type: 0) => artifact-type
+  &(environment-selector: 1) => environment-selector-map
+  &(result-type: 2) => result-type
+)
+
+rim-query = (
+  &(rim-selector: 3) => [ + rim-selector-id ]
+)
+
+rim-selector-id = [ &(comid: 0), comid.$tag-id-type-choice ]
+                  / [ &(coswid: 1), coswid.tag-id ]
+                  / [ &(corim: 2), corim.$corim-id-type-choice ]
+
+artifact-type = &(endorsed-values: 0)
+                / &(trust-anchors: 1)
+                / &(reference-values: 2)
+                / &(domains: 3)
+
+result-type = &(collected-artifacts: 0)
+              / &(source-artifacts: 1)
+              / &(both: 2)
+
+
+;# import comid-autogen
+
+environment-selector-map = { selector }
+
+stateful-class = [
+  class: comid.class-map
+  ? measurements: [ + comid.measurement-map ]
+]
+
+selector //= ( &(class: 0) => [
+  + stateful-class
+] )
+
+stateful-instance = [
+  instance: comid.$instance-id-type-choice
+  ? measurements: [ + comid.measurement-map ]
+]
+
+selector //= ( &(instance: 1) => [
+  + stateful-instance
+] )
+
+stateful-group = [
+  group: comid.$group-id-type-choice
+  ? measurements: [ + comid.measurement-map ]
+]
+
+selector //= ( &(group: 2) => [
+  + stateful-group
+] )
+
+
+;# import cmw-autogen
+;# import comid-autogen
+
+results = {
+  ( environment-result // rim-result )
+  &(expiry: 10) => tdate ; RFC3339 date
+}
+
+environment-result = (
+  ; result-type: collected-artifacts
+  result-set //
+
+  ; result-type: source-artifacts
+  &(source-artifacts: 11) => [ + cmw.cbor-record ] //
+
+  ; result-type: both
+  (
+    result-set
+    &(source-artifacts: 11) => [ + cmw.cbor-record ]
+  )
+)
+
+rim-result = (
+  &(rims: 5) => cmw.cbor-collection
+)
+
+result-set //= reference-values
+result-set //= endorsed-values
+result-set //= trust-anchors
+result-set //= domains
+
+refval-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(rv-triple: 2) => comid.reference-triple-record
+}
+
+reference-values = (
+  &(rvq: 0) => [ * refval-quad ]
+)
+
+endval-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(ev-triple: 2) => comid.endorsed-triple-record
+}
+
+cond-endval-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(ce-triple: 2) => comid.conditional-endorsement-triple-record
+}
+
+endorsed-values = (
+  &(evq: 1) => [ * endval-quad ]
+  &(ceq: 2) => [ * cond-endval-quad ]
+)
+
+ak-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(ak-triple: 2) => comid.attest-key-triple-record
+}
+
+cots-stmt = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(cots: 2) => cots
+}
+
+trust-anchors = (
+  &(akq: 3) => [ * ak-quad ]
+  &(tas: 4) => [ * cots-stmt ]
+)
+
+membership-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(membership-triple: 2) => comid.domain-membership-triple-record
+}
+
+dependency-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(dependency-triple: 2) => comid.domain-dependency-triple-record
+}
+
+domains = (
+  &(membership: 5) => [ * membership-quad ]
+  &(dependency: 6) => [ * dependency-quad ]
+)
+
+;
+; import CoTS
+;
+cots = "TODO COTS"
+
+
+signed-coserv = #6.18([
+  protected: bytes .cbor signed-coserv-protected-hdr
+  unprotected: signed-coserv-unprotected-hdr
+  payload: bytes .cbor coserv
+  signature: bytes
+])
+
+
+
+
+;# import rfc9711 as eat
+;# import cmw-autogen as cmw
+;# import rfc9052 as cose
+;# import jwk-autogen as jwk
+
+coserv-well-known-info = {
+  version-label => version,
+  capabilities-label => [ + capability ],
+  api-endpoints-label => { + tstr => tstr },
+  ? result-verification-key-label =>
+    eat.JC<jwk.JWK_Set, cose.COSE_KeySet>
+}
+
+version-label = eat.JC<"version", 1>
+capabilities-label = eat.JC<"capabilities", 2>
+api-endpoints-label = eat.JC<"api-endpoints", 3>
+result-verification-key-label = eat.JC<"result-verification-key", 4>
+
+version = tstr
+
+capability = {
+  media-type-label => cmw.media-type,
+  artifact-support-label => artifact-support
+}
+
+media-type-label = eat.JC<"media-type", 1>
+artifact-support-label = eat.JC<"artifact-support", 2>
+
+non-empty-array<M> = (M) .and ([ + any ])
+artifact-support = non-empty-array<[
+  ? "source",
+  ? "collected",
+  ? "rims"
+]>

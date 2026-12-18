@@ -1,0 +1,14 @@
+
+IntAddressPrefix = int
+IntAddressRange  = [ min: int, max: int ]
+IntIPAddressOrRange = IntAddressPrefix / IntAddressRange
+IntIPAddressChoice  = [ + IntIPAddressOrRange ]
+
+AddressPrefix = bytes
+AddressRange  = [ min: bytes, max: bytes ]
+IPAddressOrRange = AddressPrefix / AddressRange
+IPAddressChoice  = [ + IPAddressOrRange ]
+
+IPAddressFamily = (AFI: uint, SAFI: uint / null,
+                   IntIPAddressChoice / IPAddressChoice / null)
+IPAddrBlocks = [ + IPAddressFamily ]

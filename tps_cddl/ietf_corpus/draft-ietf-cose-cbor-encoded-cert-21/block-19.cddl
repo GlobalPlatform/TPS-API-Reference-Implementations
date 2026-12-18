@@ -1,0 +1,6 @@
+
+GeneralSubtrees = [ + GeneralName ]
+NameConstraints = [
+  permittedSubtrees: GeneralSubtrees / null,
+  excludedSubtrees: GeneralSubtrees / null,
+]

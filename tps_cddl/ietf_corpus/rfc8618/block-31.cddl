@@ -1,0 +1,4 @@
+QuestionTables = (
+    qlist => [+ QuestionList],
+    qrr   => [+ Question]
+)

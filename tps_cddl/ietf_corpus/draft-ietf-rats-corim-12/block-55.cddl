@@ -1,0 +1,2 @@
+
+non-empty<M> = (M) .and ({ + any => any })

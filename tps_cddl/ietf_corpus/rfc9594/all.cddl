@@ -1,0 +1,34 @@
+
+;# include rfc9237
+
+gname = tstr
+
+permissions = uint .bits roles
+
+roles = &(
+   Requester: 1,
+   Responder: 2,
+   Monitor: 3,
+   Verifier: 4
+)
+
+scope_entries = AIF-Generic<gname, permissions>
+
+scope = bstr .cbor scope_entries
+
+
+ace-groupcomm-error = {
+  &(error-id: 0) => int
+}
+
+
+inclusion_flag = bool
+
+role = tstr
+comb_role = [2* role]
+role_filter = [* ( role / comb_role )]
+
+id = bstr
+id_filter = [* id]
+
+get_creds = null / [inclusion_flag, role_filter, id_filter]

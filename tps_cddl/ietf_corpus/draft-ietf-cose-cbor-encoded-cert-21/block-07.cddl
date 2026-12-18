@@ -1,0 +1,3 @@
+
+KeyPurposeId = int / ~oid
+ExtKeyUsageSyntax = [ 2* KeyPurposeId ] / KeyPurposeId

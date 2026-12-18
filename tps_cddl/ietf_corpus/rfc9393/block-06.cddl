@@ -1,0 +1,11 @@
+
+global-attributes = (
+  ? lang => text,
+  * any-attribute,
+)
+
+any-attribute = (
+  label => one-or-more<text> / one-or-more<int>
+)
+
+label = text / int

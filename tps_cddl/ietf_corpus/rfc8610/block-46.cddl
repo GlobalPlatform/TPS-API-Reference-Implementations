@@ -1,0 +1,5 @@
+advanced-header = [
+  basic-header-group,
+  field3: bytes,
+  field4: number, ; as in the tagged type "time"
+]

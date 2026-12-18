@@ -1,0 +1,5 @@
+
+$EAT-CBOR-Tagged-Token /= UCCS-Tagged
+$EAT-CBOR-Untagged-Token /= UCCS-Untagged
+
+$JSON-Selector /= [type: "UJCS", nested-token: UJCS]

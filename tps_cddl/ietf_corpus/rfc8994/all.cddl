@@ -1,0 +1,14 @@
+
+flood-message = [M_FLOOD, session-id, initiator, ttl,
+                 +[objective, (locator-option / [])]]
+                             ; See example above and explanation
+                             ; below for initiator and ttl.
+
+objective = ["SRV.est", objective-flags, loop-count,
+                                       objective-value]
+
+objective-flags = sync-only  ; As in [RFC8990].
+sync-only       = 4          ; M_FLOOD only requires synchronization.
+loop-count      = 255        ; Recommended as there is no mechanism
+                             ; to discover network diameter.
+objective-value = any        ; Reserved for future extensions.

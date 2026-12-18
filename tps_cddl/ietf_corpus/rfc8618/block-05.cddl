@@ -1,0 +1,4 @@
+IPv6PrefixLength = 1..128
+IPv4PrefixLength = 1..32
+OpcodeRange = 0..15
+RRTypeRange = 0..65535

@@ -1,0 +1,6 @@
+
+hhit-rr = [
+    hhit-entity-type: uint,
+    hid-abbreviation: tstr .size(15),
+    canonical-registration-cert: bstr
+]

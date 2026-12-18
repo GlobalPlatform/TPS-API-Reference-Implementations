@@ -1,0 +1,6 @@
+ClassType = {
+    type  => uint,
+    class => uint,
+}
+type  = 0
+class = 1

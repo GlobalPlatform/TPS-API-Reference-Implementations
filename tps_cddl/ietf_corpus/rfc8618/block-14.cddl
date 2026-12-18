@@ -1,0 +1,2 @@
+; Metadata about data collection
+VLANIdRange = 1..4094

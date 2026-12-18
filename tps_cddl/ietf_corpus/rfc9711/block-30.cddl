@@ -1,0 +1,23 @@
+
+EAT-JSON-Token = $EAT-JSON-Token-Formats
+
+$EAT-JSON-Token-Formats /= JWT-Message
+$EAT-JSON-Token-Formats /= BUNDLE-Untagged-Message
+
+
+Nested-Token = JSON-Selector
+
+JSON-Selector = $JSON-Selector
+
+$JSON-Selector /= [type: "JWT", nested-token: JWT-Message]
+$JSON-Selector /= [type: "CBOR", nested-token:
+  CBOR-Token-Inside-JSON-Token]
+$JSON-Selector /= [type: "BUNDLE", nested-token: Detached-EAT-Bundle]
+$JSON-Selector /= [type: "DIGEST", nested-token:
+  Detached-Submodule-Digest]
+
+CBOR-Token-Inside-JSON-Token = base64-url-text
+
+$$Claims-Set-Claims //= (submods-label => { + text => Submodule })
+
+Submodule = Claims-Set / JSON-Selector

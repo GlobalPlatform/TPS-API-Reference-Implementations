@@ -1,0 +1,8 @@
+;
+; The overall structure of a file.
+;
+File = [
+    file-type-id  : "C-DNS",
+    file-preamble : FilePreamble,
+    file-blocks   : [* Block],
+]

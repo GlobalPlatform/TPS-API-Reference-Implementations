@@ -1,0 +1,7 @@
+aad_array = [
+  oscore_version : uint,
+  algorithms : [ alg_aead : int / tstr ],
+  request_kid : bstr,
+  request_piv : bstr,
+  options : bstr,
+]

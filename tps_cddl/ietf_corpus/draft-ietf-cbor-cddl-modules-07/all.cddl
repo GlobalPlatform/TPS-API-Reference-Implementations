@@ -1,0 +1,17 @@
+
+start = COSE_Key
+COSE_Key = {
+  1 => tstr / int,
+  ? 2 => bstr,
+  ? 3 => tstr / int,
+  ? 4 => [+ tstr / int],
+  ? 5 => bstr,
+  * label => values,
+}
+label = int / tstr
+values = any
+
+
+mydata = {* label => values}
+cose.label = int / tstr
+cose.values = any

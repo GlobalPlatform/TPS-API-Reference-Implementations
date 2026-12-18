@@ -25,8 +25,11 @@ helpful to understand the following.
 - `GPP_ROT13_Decrypt_Req`: #6.11
 - `GPP_ROT13_Decrypt_Rsp`: #6.11
 
-The underlying implementations of encryption and decryption in ROT13 are identical, as ROT13
-is reversible. It thus really doesn't matter which is called as they do the same thing.
+The underlying transformation is identical in both directions, as ROT13 is its own inverse, so
+which of the two is called does not change the bytes produced. The response does differ: the
+reply to an encrypt request is tagged `#6.10` and the reply to a decrypt request `#6.11`, even
+though the map key carrying the result is 1 in both cases (`GPP_ROT13_CIPHERTEXT_KEY` and
+`GPP_ROT13_PLAINTEXT_KEY` are both 1 — the names record intent, not distinct wire encodings).
 
 ### Service Discovery
 
@@ -63,12 +66,14 @@ error code as follows:
 
 - 1: space character detected
 - 2: numeric character detected
-- 3: some other symbol detected
+- 3: some other symbol detected — which also covers an empty input string
 - 4: message was too large to process
 
 > As this crate is intended to be able to be used in environments that
-> do not support allocators, we use fixed length buffers. In this code,
-> the largest string that can be encoded is 255 characters.
+> do not support allocators, we use fixed length buffers. The input must be
+> shorter than `MAX_STRING_SIZE`, which is 1024 bytes, so the longest string
+> accepted is 1023 bytes. Only ASCII letters are transformed; anything else
+> is one of the errors above, so in practice that is 1023 characters.
 
 ### Decrypt
 
@@ -94,9 +99,9 @@ error code as follows:
 
 - 1: space character detected
 - 2: numeric character detected
-- 3: some other symbol detected
+- 3: some other symbol detected — which also covers an empty input string
 - 4: message was too large to process
 
 ## Tests
 
-There are test cases covering the operation of the service.
+Eight test cases cover the operation of the service: `cargo test -p rot13_service --features std`.

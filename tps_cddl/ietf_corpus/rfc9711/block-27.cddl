@@ -1,0 +1,14 @@
+
+time-int = #6.1(int)
+
+binary-data = JC< base64-url-text, bstr>
+
+base64-url-text = tstr .regexp "[A-Za-z0-9_-]+"
+
+general-oid = JC< json-oid, ~oid >
+
+json-oid = tstr .regexp "([0-2])((\\.0)|(\\.[1-9][0-9]*))*"
+
+general-uri = JC< text, ~uri >
+
+coap-content-format = uint .le 65535

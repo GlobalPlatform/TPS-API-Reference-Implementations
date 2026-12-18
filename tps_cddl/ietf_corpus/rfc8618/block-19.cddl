@@ -1,0 +1,4 @@
+; Ticks are sub-second intervals.  The number of ticks in a second is
+; file/block metadata.  Signed and unsigned tick types are defined.
+ticks = int
+uticks = uint

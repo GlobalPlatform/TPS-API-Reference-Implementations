@@ -1,0 +1,7 @@
+
+start = cmw
+
+cmw = json-cmw / cbor-cmw
+
+json-cmw = json-record / json-collection
+cbor-cmw = cbor-record / cbor-collection / $cbor-tag

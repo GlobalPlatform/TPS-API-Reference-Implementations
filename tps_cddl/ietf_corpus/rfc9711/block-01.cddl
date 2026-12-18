@@ -1,0 +1,8 @@
+
+EAT-CBOR-Token = $CBOR-Tagged-Token / $EAT-CBOR-Untagged-Token
+
+$CBOR-Tagged-Token /= CWT-Tagged-Message
+$CBOR-Tagged-Token /= BUNDLE-Tagged-Message
+
+$EAT-CBOR-Untagged-Token /= CWT-Untagged-Message
+$EAT-CBOR-Untagged-Token /= BUNDLE-Untagged-Message

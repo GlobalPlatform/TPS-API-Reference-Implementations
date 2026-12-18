@@ -1,0 +1,17 @@
+
+BUNDLE-Messages = BUNDLE-Tagged-Message / BUNDLE-Untagged-Message
+
+BUNDLE-Tagged-Message   = #6.602(BUNDLE-Untagged-Message)
+BUNDLE-Untagged-Message = Detached-EAT-Bundle
+
+Detached-EAT-Bundle = [
+    main-token : Nested-Token,
+    detached-claims-sets: {
+        + tstr => JC<json-wrapped-claims-set,
+                     cbor-wrapped-claims-set>
+    }
+]
+
+json-wrapped-claims-set = base64-url-text
+
+cbor-wrapped-claims-set = bstr .cbor Claims-Set

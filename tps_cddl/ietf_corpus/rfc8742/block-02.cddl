@@ -1,0 +1,4 @@
+; This defines an array, the elements of which are to be used
+; in a CBOR Sequence:
+my-sequence = [* my-element]
+my-element = my-foo / my-bar

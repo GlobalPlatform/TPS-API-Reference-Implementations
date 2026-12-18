@@ -1,0 +1,3 @@
+
+COSE_Countersignature_Tagged = #6.19(COSE_Countersignature)
+COSE_Countersignature = COSE_Signature

@@ -1,0 +1,4 @@
+do-not-do-this = {
+  int => int,
+  int => 6,
+}

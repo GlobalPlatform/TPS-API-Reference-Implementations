@@ -1,0 +1,22 @@
+;
+; Tables of common data referenced from records in a Block.
+;
+BlockTables = {
+    ? ip-address             => [+ IPAddress],
+    ? classtype              => [+ ClassType],
+    ? name-rdata             => [+ bstr],    ; Holds both names
+                                             ; and RDATA
+    ? qr-sig                 => [+ QueryResponseSignature],
+    ? QuestionTables,
+    ? RRTables,
+    ? malformed-message-data => [+ MalformedMessageData],
+}
+ip-address             = 0
+classtype              = 1
+name-rdata             = 2
+qr-sig                 = 3
+qlist                  = 4
+qrr                    = 5
+rrlist                 = 6
+rr                     = 7
+malformed-message-data = 8

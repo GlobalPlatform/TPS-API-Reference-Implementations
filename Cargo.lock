@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "rot13_connector"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "getrandom 0.4.3",
  "rot13_service",
@@ -2177,7 +2177,7 @@ dependencies = [
 
 [[package]]
 name = "rot13_service"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "tps_client_common",
  "tps_minicbor",
@@ -2760,7 +2760,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tps_cbor_core"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "ed25519-dalek",
  "hex",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "tps_cbor_tui"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "arboard",
  "clap",
@@ -2819,7 +2819,7 @@ dependencies = [
 
 [[package]]
 name = "tps_client_api"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "critical-section",
  "func_trace",
@@ -2834,11 +2834,10 @@ dependencies = [
 
 [[package]]
 name = "tps_client_c"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "cbindgen",
  "critical-section",
- "func_trace",
  "rot13_connector",
  "tps_client_api",
  "tps_client_common",
@@ -2859,7 +2858,7 @@ dependencies = [
 
 [[package]]
 name = "tps_cose"
-version = "0.10.0"
+version = "0.10.2"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -2900,7 +2899,7 @@ dependencies = [
 
 [[package]]
 name = "tps_minicbor"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "half",
  "ryu",

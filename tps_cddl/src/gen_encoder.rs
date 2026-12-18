@@ -16,7 +16,7 @@ use crate::{
         cbor_field_rust_type, cborseq_shape, check_features_resolved, classify, collect_ordered,
         default_constraint, default_value_rust_literal, emit_regexp_todo, map_group, map_key_repr,
         prelude_rust_type, prune_disabled_features, rule_needs_lifetime, to_pascal_case,
-        type2_to_rust_type, union_variant_name,
+        type2_to_rust_type, union_variant_name, unsupported_map_entry_reason,
     },
 };
 
@@ -143,7 +143,7 @@ fn emit_map_struct(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cddl) 
             );
         }
     }
-    let fields = map_fields(choice, cddl);
+    let fields = map_fields(out, choice, cddl);
     let needs_lifetime = fields.iter().any(|f| f.needs_lifetime);
     let lt = if needs_lifetime { "<'a>" } else { "" };
     let impl_lt_for = if needs_lifetime {
@@ -160,6 +160,18 @@ fn emit_map_struct(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cddl) 
         .iter()
         .filter(|f| f.optional || f.default_literal.is_some())
         .count();
+
+    // RFC 8949 section 4.2.1 orders a deterministic map by its encoded key
+    // bytes. Every key here is a generation-time literal, so sorting now lets
+    // the encoder take the library's presorted path: a linear order check with
+    // no scratch buffer, rather than a runtime sort. Omitting an optional member
+    // leaves a subsequence of a sorted sequence, which is still sorted.
+    //
+    // The struct's own field order stays as written in the CDDL — only the
+    // emission order changes — so the independently generated decoder's struct
+    // still matches.
+    let mut wire_order: Vec<&MapField> = fields.iter().collect();
+    wire_order.sort_by_key(|f| f.key.encoded_bytes());
 
     // ── Struct definition ─────────────────────────────────────────────────────
     out.push_str("#[derive(Debug)]\n");
@@ -191,7 +203,7 @@ fn emit_map_struct(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cddl) 
     } else {
         out.push_str(&format!("        s.map_len({n_required})?;\n"));
     }
-    for f in &fields {
+    for f in &wire_order {
         if let Some(ov) = &f.cbor_override {
             if f.optional {
                 out.push_str(&format!(
@@ -248,14 +260,14 @@ fn emit_map_struct(out: &mut String, rust_name: &str, rule: &Rule, cddl: &Cddl) 
             "        let n_optional: u64 = {dyn_count_expr};\n"
         ));
         out.push_str(&format!(
-            "        let mut map = e.map_with_len({n_required} + n_optional)?;\n"
+            "        let mut map = e.map_with_len_presorted({n_required} + n_optional)?;\n"
         ));
     } else {
         out.push_str(&format!(
-            "        let mut map = e.map_with_len({n_required})?;\n"
+            "        let mut map = e.map_with_len_presorted({n_required})?;\n"
         ));
     }
-    for f in &fields {
+    for f in &wire_order {
         if let Some(ov) = &f.cbor_override {
             if f.optional {
                 out.push_str(&format!(
@@ -315,13 +327,17 @@ struct MapField {
     default_literal: Option<String>,
 }
 
-fn map_fields(choice: &crate::ast::GrpChoice, cddl: &Cddl) -> Vec<MapField> {
+fn map_fields(out: &mut String, choice: &crate::ast::GrpChoice, cddl: &Cddl) -> Vec<MapField> {
     let mut fields = Vec::new();
     for entry in &choice.entries {
         let occur_optional = matches!(entry.occur, Some(Occur::Optional));
         let key = match entry.key.as_ref().and_then(map_key_repr) {
             Some(k) => k,
-            None => continue,
+            None => {
+                let reason = unsupported_map_entry_reason(entry);
+                out.push_str(&format!("// TODO: unsupported map member — {reason}\n"));
+                continue;
+            }
         };
 
         let default_literal = if occur_optional {
@@ -371,7 +387,13 @@ fn map_fields(choice: &crate::ast::GrpChoice, cddl: &Cddl) -> Vec<MapField> {
                 };
                 (rt, nl, None)
             }
-            _ => continue,
+            _ => {
+                out.push_str(&format!(
+                    "// TODO: unsupported map member — the value type for key `{}` is not supported\n",
+                    key.field_name()
+                ));
+                continue;
+            }
         };
 
         fields.push(MapField {
@@ -752,16 +774,13 @@ fn size_expr_for(expr: &str, _rust_type: &str) -> String {
 /// `&self.field` for required fields (a bare place) or the loop/match-bound `v`
 /// for optional fields (already a reference from `&self.field` destructuring).
 fn encode_map_kv_ref(key: &MapKeyRepr, ref_expr: &str) -> String {
-    let key_expr = key.literal_expr();
+    let key_expr = key.ref_expr();
     format!("map.insert_key_value_ref({key_expr}, {ref_expr})?")
 }
 
-/// Generate a `s.text("key")?` or `s.bytes(b"key")?` statement sizing a map key.
+/// Generate the `s.<major>("key")?` statement sizing a map key.
 fn key_size_stmt(key: &MapKeyRepr) -> String {
-    match key {
-        MapKeyRepr::Text(_) => format!("s.text({})?;", key.literal_expr()),
-        MapKeyRepr::Bytes(_) => format!("s.bytes({})?;", key.literal_expr()),
-    }
+    key.size_stmt()
 }
 
 /// Generate an `arr.insert_ref(ref_expr)` expression for array elements.
@@ -857,7 +876,7 @@ fn cbor_size_stmt(expr: &str, ov: &CborOverride) -> String {
 /// Generate a `map.insert_key_value_ref(key, &buf)?;` encode statement for a
 /// `.cbor`/`.cborseq` map field.
 fn cbor_encode_map_kv(key: &MapKeyRepr, expr: &str, ov: &CborOverride) -> String {
-    let key_expr = key.literal_expr();
+    let key_expr = key.ref_expr();
     format!(
         "{{ let __buf = {}; map.insert_key_value_ref({key_expr}, &__buf[..])?; }}",
         cbor_bytes_block(expr, ov)
@@ -1036,5 +1055,92 @@ mod tests {
         );
         assert!(out.contains("struct Address"), "should include dep: {out}");
         assert!(out.contains("struct Person"), "got: {out}");
+    }
+
+    // ── Integer member keys, and canonical emission order ────────────────────
+
+    #[test]
+    fn gen_encoder_integer_member_keys() {
+        // `1 => tstr` parses as a type-based key whose type is a bare literal,
+        // which is still a literal key. These used to be dropped silently, and
+        // COSE, CWT and EAT are almost entirely integer-keyed.
+        let out = generate("report = { 1 => tstr, -1 => uint }");
+        assert!(out.contains("pub key_1: &'a str"), "got: {out}");
+        assert!(out.contains("pub key_neg_1: u64"), "got: {out}");
+        assert!(out.contains("s.uint(1u64)?;"), "got: {out}");
+        assert!(out.contains("s.nint(-1i64)?;"), "got: {out}");
+        assert!(
+            out.contains("map.insert_key_value_ref(&1u64, &self.key_1)?"),
+            "got: {out}"
+        );
+        assert!(
+            out.contains("map.insert_key_value_ref(&-1i64, &self.key_neg_1)?"),
+            "got: {out}"
+        );
+    }
+
+    #[test]
+    fn gen_encoder_map_takes_the_presorted_path() {
+        let out = generate("foo = { name: tstr }");
+        assert!(out.contains("e.map_with_len_presorted(1)?"), "got: {out}");
+    }
+
+    #[test]
+    fn gen_encoder_emits_keys_in_canonical_order() {
+        // RFC 8949 section 4.2.1 is bytewise on the *encoded* key, so the head
+        // leads: every small integer precedes every text key, and the shorter
+        // text key precedes the longer one regardless of spelling.
+        let out = generate("foo = { \"aa\" => uint, 1 => uint, \"z\" => uint }");
+        let order: Vec<&str> = out
+            .lines()
+            .filter(|l| l.contains("insert_key_value_ref"))
+            .collect();
+        assert_eq!(order.len(), 3, "got: {out}");
+        assert!(order[0].contains("&1u64"), "got: {out}");
+        assert!(order[1].contains("\"z\""), "got: {out}");
+        assert!(order[2].contains("\"aa\""), "got: {out}");
+    }
+
+    #[test]
+    fn gen_encoder_struct_field_order_stays_as_written() {
+        // Only the emission order is canonical. The struct keeps CDDL order so
+        // that the independently generated decoder's struct still matches.
+        let out = generate("foo = { \"z\" => uint, 1 => uint }");
+        let z = out.find("pub z:").expect(&out);
+        let one = out.find("pub key_1:").expect(&out);
+        assert!(z < one, "got: {out}");
+    }
+
+    #[test]
+    fn gen_encoder_an_optional_member_does_not_disturb_the_order() {
+        // Omitting a member leaves a subsequence of a sorted sequence, which is
+        // still sorted, so the presorted path stays valid.
+        let out = generate("foo = { 1 => uint, ? 2 => uint, 3 => uint }");
+        let order: Vec<&str> = out
+            .lines()
+            .filter(|l| l.contains("insert_key_value_ref"))
+            .collect();
+        assert!(order[0].contains("&1u64"), "got: {out}");
+        assert!(order[1].contains("&2u64"), "got: {out}");
+        assert!(order[2].contains("&3u64"), "got: {out}");
+    }
+
+    #[test]
+    fn gen_encoder_unsupported_member_key_is_loud() {
+        let out = generate("foo = { * tstr => uint }");
+        assert!(
+            out.contains("// TODO: unsupported map member — a type-based member key"),
+            "got: {out}"
+        );
+        assert!(out.contains("struct Foo"), "got: {out}");
+    }
+
+    #[test]
+    fn gen_encoder_constrained_member_key_is_loud() {
+        let out = generate("foo = { 1..4 => uint }");
+        assert!(
+            out.contains("// TODO: unsupported map member — a constrained member key"),
+            "got: {out}"
+        );
     }
 }

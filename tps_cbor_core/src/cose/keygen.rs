@@ -14,7 +14,7 @@
 //!
 //! Ported from `tps_cbor_gui/src-tauri/src/keygen.rs` with one substantive change: every buffer
 //! that holds a private scalar, and the encoded COSE_Key itself, is wrapped in
-//! [`Zeroizing`](zeroize::Zeroizing) so it is wiped on drop. The old version left the scalar in
+//! [`Zeroizing`] so it is wiped on drop. The old version left the scalar in
 //! three separate heap buffers -- `to_bytes()`'s output, the encode scratch buffer, and the
 //! returned `Vec` -- none of them cleared.
 //!

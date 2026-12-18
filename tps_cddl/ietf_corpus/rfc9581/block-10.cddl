@@ -1,0 +1,6 @@
+
+simple-Period = #6.1003([
+  start: ~Etime / null
+  end: ~Etime / null
+  ? duration: ~Duration
+])

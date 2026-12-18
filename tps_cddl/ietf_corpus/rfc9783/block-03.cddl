@@ -1,0 +1,9 @@
+
+psa-client-id-nspe-type = -2147483648...0
+psa-client-id-spe-type = 1..2147483647
+
+psa-client-id-type = psa-client-id-nspe-type / psa-client-id-spe-type
+
+psa-client-id = (
+    psa-client-id-key => psa-client-id-type
+)

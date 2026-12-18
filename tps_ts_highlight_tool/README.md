@@ -25,6 +25,16 @@ This crate has no library target. The capture-name to ANSI colour table lives in
 `src/main.rs`; the equivalent capture-name to `ratatui::style::Style` table used by `cbor-tui`
 is a deliberate duplicate of it rather than a shared dependency.
 
+It depends on `tree-sitter-cddl` and `tree-sitter-edn` directly and **not** on
+`tps_cbor_core`, so `tps_cbor_core::highlight` — which exists to be the one list of grammars —
+does not reach here: `HIGHLIGHT_NAMES` in `src/main.rs` is the union of the capture names the two
+`queries/highlights.scm` files use, maintained by hand. It is exact as of this writing — 17
+names, against 14 captures in the CDDL query and 11 in the EDN one, with nothing missing and
+nothing spare — but nothing enforces that. `tree_sitter_highlight` assigns no index to a capture
+outside the configured list, so a capture added to a grammar query comes out unstyled here, with
+no error, until the list is updated by hand. `../tps_cbor_core/README.md` records the same split
+from the other side; it used to claim this tool as a consumer of that module.
+
 ## Usage
 
 ```bash

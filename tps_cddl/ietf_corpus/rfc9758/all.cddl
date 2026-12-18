@@ -1,0 +1,23 @@
+
+eid = $eid .within eid-structure
+
+eid-structure = [
+  uri-code: uint,
+  SSP: any
+]
+
+; ... Syntax for other uri-code values defined in RFC 9171 ...
+
+$eid /= [
+  uri-code: 2,
+  SSP: ipn-ssp2 / ipn-ssp3
+]
+ipn-ssp2 = [
+  fqnn: uint,  ; packed value
+  service-number: uint
+]
+ipn-ssp3 = [
+  allocator-identifier: uint .lt 4294967296,
+  node-number: uint .lt 4294967296,
+  service-number: uint
+]

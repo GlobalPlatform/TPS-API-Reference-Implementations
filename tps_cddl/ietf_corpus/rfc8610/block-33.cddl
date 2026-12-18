@@ -1,0 +1,3 @@
+square-roots = {* x => y}
+x = int
+y = float

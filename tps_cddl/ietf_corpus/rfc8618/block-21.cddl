@@ -1,0 +1,17 @@
+;
+; Statistics about the Block contents.
+;
+BlockStatistics = {
+    ? processed-messages  => uint,
+    ? qr-data-items       => uint,
+    ? unmatched-queries   => uint,
+    ? unmatched-responses => uint,
+    ? discarded-opcode    => uint,
+    ? malformed-items     => uint,
+}
+processed-messages  = 0
+qr-data-items       = 1
+unmatched-queries   = 2
+unmatched-responses = 3
+discarded-opcode    = 4
+malformed-items     = 5

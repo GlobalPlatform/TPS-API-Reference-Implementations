@@ -1,0 +1,4 @@
+
+psa-nonce = (
+    nonce-label => psa-hash-type
+)

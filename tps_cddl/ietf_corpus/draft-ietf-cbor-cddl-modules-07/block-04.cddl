@@ -1,0 +1,4 @@
+
+mydata = {* label => values}
+cose.label = int / tstr
+cose.values = any

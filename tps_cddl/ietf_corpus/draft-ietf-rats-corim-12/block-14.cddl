@@ -1,0 +1,4 @@
+
+unprotected-corim-header-map = {
+  * cose-label => cose-value
+}

@@ -15,10 +15,10 @@ use serde_json::Value;
 use crate::{
     Config,
     ast::{
-        Cddl, Constraint, ConstraintOp, GenericArg, Group, GrpChoice, GrpEntBody, HeadNumber,
-        MemberKey, Occur, Rule, RuleBody, Type, Type1, Type2, Value as CddlValue,
-        flatten_array_entries, flatten_map_entries, generic_bindings, substitute_generic_grpent,
-        substitute_generic_type,
+        Cddl, Constraint, ConstraintOp, GenericArg, Group, GroupNode, GrpChoice, GrpEnt,
+        GrpEntBody, HeadNumber, MemberKey, Occur, Rule, RuleBody, Type, Type1, Type2, UnwrapTarget,
+        Value as CddlValue, generic_bindings, resolve_array_group, resolve_map_group,
+        resolve_unwrap, substitute_generic_grpent, substitute_generic_type,
     },
 };
 
@@ -475,12 +475,30 @@ impl<'c> MatchCtx<'c> {
                 // Enum refs to named groups treated as any in Phase 4
             }
 
-            Type2::Unwrap { .. } => {
-                self.mismatch(
-                    path,
-                    "unwrapped CBOR tag (not representable in JSON)",
-                    json_description(val),
-                );
+            Type2::Unwrap { name, args, .. } => {
+                if args.is_some() {
+                    return;
+                }
+                // Unwrapping *removes* the tag (RFC 8610 §3.7), so unlike
+                // `Type2::Tagged` above this is exactly the case that *is*
+                // representable in JSON: `~time` is a JSON number.
+                match resolve_unwrap(self.cddl, name) {
+                    UnwrapTarget::Type(Some(ty)) => self.match_type(val, ty, path),
+                    UnwrapTarget::Type(None) => {}
+                    // A group only has meaning as a group entry, where the
+                    // flatteners splice it before matching gets here.
+                    UnwrapTarget::Group(_) => self.mismatch(
+                        path,
+                        format!("`~{name}` as a type"),
+                        format!(
+                            "`{name}` is a map, array or group, so `~{name}` is a group \
+                             (RFC 8610 §3.7) and can only appear as a group entry"
+                        ),
+                    ),
+                    UnwrapTarget::Unsupported(reason) => {
+                        self.mismatch(path, "a resolvable unwrap", reason)
+                    }
+                }
             }
         }
     }
@@ -776,39 +794,22 @@ impl<'c> MatchCtx<'c> {
         );
     }
 
+    /// See the identical comment in cbor_check.rs's `try_match_array_choice`.
     fn try_match_array_choice(&mut self, items: &[Value], choice: &GrpChoice, path: &str) -> bool {
+        let nodes = resolve_array_group(self.cddl, &choice.entries);
+        self.try_match_array_entries(items, &nodes, path)
+    }
+
+    fn try_match_array_entries(
+        &mut self,
+        items: &[Value],
+        nodes: &[GroupNode],
+        path: &str,
+    ) -> bool {
         let before = self.mismatches.len();
-        let mut pos = 0usize;
-
-        // See the identical comment in cbor_check.rs's try_match_array_choice.
-        let flat = flatten_array_entries(self.cddl, &choice.entries, 0);
-
-        for entry in &flat {
-            if matches!(entry.entry, GrpEntBody::InlineGroup(_)) {
-                continue;
-            }
-            let (min, max) = occur_bounds(entry.occur.as_ref());
-            let mut count = 0u64;
-
-            while max.is_none_or(|m| count < m) {
-                if pos >= items.len() {
-                    break;
-                }
-                let item_path = format!("{path}[{pos}]");
-                let save = self.mismatches.len();
-                self.match_grp_entry_as_type(&items[pos], &entry.entry, &item_path);
-                if self.mismatches.len() > save {
-                    self.mismatches.truncate(save);
-                    break;
-                }
-                pos += 1;
-                count += 1;
-            }
-
-            if count < min {
-                return false;
-            }
-        }
+        let Some(pos) = self.match_array_nodes(items, nodes, path, 0) else {
+            return false;
+        };
 
         if pos != items.len() {
             self.mismatch(
@@ -820,6 +821,110 @@ impl<'c> MatchCtx<'c> {
         }
 
         self.mismatches.len() == before
+    }
+
+    /// Match `nodes` in order against the items from `pos` on, returning the
+    /// position reached. See cbor_check.rs's `match_array_nodes`, which this
+    /// mirrors over JSON values: an occurrence on a group repeats the whole
+    /// group and each repetition picks its own arm.
+    fn match_array_nodes(
+        &mut self,
+        items: &[Value],
+        nodes: &[GroupNode],
+        path: &str,
+        mut pos: usize,
+    ) -> Option<usize> {
+        for node in nodes {
+            match node {
+                GroupNode::Entry(entry) => {
+                    pos = self.match_array_entry(items, entry, path, pos)?;
+                }
+                GroupNode::Group { occur, arms } => {
+                    pos = self.match_array_repetitions(items, occur.as_ref(), arms, path, pos)?;
+                }
+            }
+        }
+        Some(pos)
+    }
+
+    fn match_array_entry(
+        &mut self,
+        items: &[Value],
+        entry: &GrpEnt,
+        path: &str,
+        mut pos: usize,
+    ) -> Option<usize> {
+        if matches!(entry.entry, GrpEntBody::InlineGroup(_)) {
+            // Only a *keyed* entry with an inline-group body reaches here; a
+            // keyless one is a `GroupNode::Group`. There is nothing to match an
+            // array element against.
+            return Some(pos);
+        }
+        let (min, max) = occur_bounds(entry.occur.as_ref());
+        let mut count = 0u64;
+
+        while max.is_none_or(|m| count < m) {
+            if pos >= items.len() {
+                break;
+            }
+            let item_path = format!("{path}[{pos}]");
+            let save = self.mismatches.len();
+            self.match_grp_entry_as_type(&items[pos], &entry.entry, &item_path);
+            if self.mismatches.len() > save {
+                self.mismatches.truncate(save);
+                break;
+            }
+            pos += 1;
+            count += 1;
+        }
+
+        (count >= min).then_some(pos)
+    }
+
+    fn match_array_repetitions(
+        &mut self,
+        items: &[Value],
+        occur: Option<&Occur>,
+        arms: &[Vec<GroupNode>],
+        path: &str,
+        mut pos: usize,
+    ) -> Option<usize> {
+        let (min, max) = occur_bounds(occur);
+        let mut count = 0u64;
+
+        while max.is_none_or(|m| count < m) {
+            let Some(next) = self.match_array_arms(items, arms, path, pos) else {
+                break;
+            };
+            count += 1;
+            if next == pos {
+                // A repetition consuming nothing would succeed identically for
+                // ever: every permitted count is reachable, so the minimum is
+                // met and looping again would not terminate.
+                count = count.max(min);
+                break;
+            }
+            pos = next;
+        }
+
+        (count >= min).then_some(pos)
+    }
+
+    fn match_array_arms(
+        &mut self,
+        items: &[Value],
+        arms: &[Vec<GroupNode>],
+        path: &str,
+        pos: usize,
+    ) -> Option<usize> {
+        for arm in arms {
+            let save = self.mismatches.len();
+            match self.match_array_nodes(items, arm, path, pos) {
+                Some(next) if self.mismatches.len() == save => return Some(next),
+                _ => self.mismatches.truncate(save),
+            }
+        }
+        None
     }
 
     fn match_grp_entry_as_type(&mut self, val: &Value, body: &GrpEntBody, path: &str) {
@@ -861,64 +966,34 @@ impl<'c> MatchCtx<'c> {
         );
     }
 
+    /// See cbor_check.rs's `try_match_map_choice`.
     fn try_match_map_choice(
         &mut self,
         obj: &serde_json::Map<String, Value>,
         choice: &GrpChoice,
         path: &str,
     ) -> bool {
+        let nodes = resolve_map_group(self.cddl, &choice.entries);
+        self.try_match_map_entries(obj, &nodes, path)
+    }
+
+    fn try_match_map_entries(
+        &mut self,
+        obj: &serde_json::Map<String, Value>,
+        nodes: &[GroupNode],
+        path: &str,
+    ) -> bool {
         let before = self.mismatches.len();
         let keys: Vec<&str> = obj.keys().map(String::as_str).collect();
-        let mut consumed = vec![false; keys.len()];
-        // A key whose value fails an entry's value type, even though the
-        // key itself matched that entry's key pattern, isn't necessarily an
-        // error yet — a different (e.g. more permissive) entry appearing
-        // later may still claim it. Remember the first such failure per key
-        // so it can be reported precisely if no entry ends up consuming the
-        // key, instead of silently discarding real mismatch detail.
-        let mut pending_mismatch: Vec<Option<Vec<JsonMismatch>>> = vec![None; keys.len()];
+        let mut claims = MapClaims::new(keys.len());
 
-        // Expand group inclusions (entries with no member key) into flat keyed entries
-        // before matching, so that `NameComponents,` in a map is properly inlined.
-        let flat = flatten_map_entries(self.cddl, &choice.entries, 0);
-
-        for entry in &flat {
-            let (min, max) = occur_bounds(entry.occur.as_ref());
-            let mut count = 0u64;
-
-            for (idx, key) in keys.iter().enumerate() {
-                if consumed[idx] {
-                    continue;
-                }
-                if max.is_some_and(|m| count >= m) {
-                    break;
-                }
-
-                let key_matches = match &entry.key {
-                    None => false,
-                    Some(mk) => json_key_matches(key, mk),
-                };
-                if !key_matches {
-                    continue;
-                }
-
-                let val_path = format!("{path}.{key}");
-                let save = self.mismatches.len();
-                self.match_grp_entry_as_type(&obj[*key], &entry.entry, &val_path);
-                if self.mismatches.len() > save {
-                    let failure = self.mismatches.split_off(save);
-                    pending_mismatch[idx].get_or_insert(failure);
-                    continue;
-                }
-
-                consumed[idx] = true;
-                count += 1;
-            }
-
-            if count < min {
-                return false;
-            }
+        if !self.match_map_nodes(obj, &keys, nodes, path, &mut claims) {
+            return false;
         }
+        let MapClaims {
+            consumed,
+            mut pending_mismatch,
+        } = claims;
 
         // Report unclaimed keys. A genuine repeating catch-all entry
         // (`* type => type`, unbounded occurrence) legitimately covers keys
@@ -926,10 +1001,7 @@ impl<'c> MatchCtx<'c> {
         // `&(name: N) => type`, whose key is a single-literal enum-group
         // but still parses as `MemberKey::Type`) covers exactly one literal
         // key and must not suppress detection of genuinely unexpected keys.
-        let has_wildcard = flat.iter().any(|e| {
-            matches!(e.key, Some(MemberKey::Type { .. }))
-                && occur_bounds(e.occur.as_ref()).1.is_none()
-        });
+        let has_wildcard = nodes_have_wildcard(nodes);
         for (idx, c) in consumed.iter().enumerate() {
             if *c {
                 continue;
@@ -947,9 +1019,168 @@ impl<'c> MatchCtx<'c> {
 
         self.mismatches.len() == before
     }
+
+    /// Match `nodes` in order against the object's members, claiming into
+    /// `claims`. See cbor_check.rs's `match_map_nodes`, which this mirrors.
+    fn match_map_nodes(
+        &mut self,
+        obj: &serde_json::Map<String, Value>,
+        keys: &[&str],
+        nodes: &[GroupNode],
+        path: &str,
+        claims: &mut MapClaims,
+    ) -> bool {
+        for node in nodes {
+            let matched = match node {
+                GroupNode::Entry(entry) => self.match_map_entry(obj, keys, entry, path, claims),
+                GroupNode::Group { occur, arms } => {
+                    self.match_map_repetitions(obj, keys, occur.as_ref(), arms, path, claims)
+                }
+            };
+            if !matched {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn match_map_entry(
+        &mut self,
+        obj: &serde_json::Map<String, Value>,
+        keys: &[&str],
+        entry: &GrpEnt,
+        path: &str,
+        claims: &mut MapClaims,
+    ) -> bool {
+        let (min, max) = occur_bounds(entry.occur.as_ref());
+        let mut count = 0u64;
+
+        for (idx, key) in keys.iter().enumerate() {
+            if claims.consumed[idx] {
+                continue;
+            }
+            if max.is_some_and(|m| count >= m) {
+                break;
+            }
+
+            let key_matches = match &entry.key {
+                None => false,
+                Some(mk) => json_key_matches(key, mk),
+            };
+            if !key_matches {
+                continue;
+            }
+
+            let val_path = format!("{path}.{key}");
+            let save = self.mismatches.len();
+            self.match_grp_entry_as_type(&obj[*key], &entry.entry, &val_path);
+            if self.mismatches.len() > save {
+                let failure = self.mismatches.split_off(save);
+                claims.pending_mismatch[idx].get_or_insert(failure);
+                continue;
+            }
+
+            claims.consumed[idx] = true;
+            count += 1;
+        }
+
+        count >= min
+    }
+
+    /// An occurrence written on a whole group spliced into an object: zero or
+    /// more complete repetitions, each free to take a different arm. See
+    /// cbor_check.rs's `match_map_repetitions`.
+    fn match_map_repetitions(
+        &mut self,
+        obj: &serde_json::Map<String, Value>,
+        keys: &[&str],
+        occur: Option<&Occur>,
+        arms: &[Vec<GroupNode>],
+        path: &str,
+        claims: &mut MapClaims,
+    ) -> bool {
+        let (min, max) = occur_bounds(occur);
+        let mut count = 0u64;
+
+        while max.is_none_or(|m| count < m) {
+            let claimed_before = claims.consumed.iter().filter(|c| **c).count();
+            if !self.match_map_arms(obj, keys, arms, path, claims) {
+                break;
+            }
+            count += 1;
+            if claims.consumed.iter().filter(|c| **c).count() == claimed_before {
+                count = count.max(min);
+                break;
+            }
+        }
+
+        count >= min
+    }
+
+    /// One repetition: the arms in order, each tried on a copy of the claims
+    /// and committed only if the whole arm matched, so a repetition is
+    /// all-or-nothing.
+    fn match_map_arms(
+        &mut self,
+        obj: &serde_json::Map<String, Value>,
+        keys: &[&str],
+        arms: &[Vec<GroupNode>],
+        path: &str,
+        claims: &mut MapClaims,
+    ) -> bool {
+        for arm in arms {
+            let save = self.mismatches.len();
+            let mut trial = claims.clone();
+            if self.match_map_nodes(obj, keys, arm, path, &mut trial)
+                && self.mismatches.len() == save
+            {
+                *claims = trial;
+                return true;
+            }
+            self.mismatches.truncate(save);
+        }
+        false
+    }
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
+
+/// Which of an object's members the group has claimed so far, and the value
+/// failures it has deferred. See cbor_check.rs's `MapClaims`, which this
+/// mirrors — the two are rolled back together when a group repetition fails.
+#[derive(Clone)]
+struct MapClaims {
+    consumed: Vec<bool>,
+    /// A key whose value fails an entry's value type, even though the key
+    /// itself matched that entry's key pattern, isn't necessarily an error
+    /// yet — a different (e.g. more permissive) entry appearing later may
+    /// still claim it. The first such failure per key is kept so it can be
+    /// reported precisely if no entry ends up consuming the key, instead of
+    /// silently discarding real mismatch detail.
+    pending_mismatch: Vec<Option<Vec<JsonMismatch>>>,
+}
+
+impl MapClaims {
+    fn new(keys: usize) -> Self {
+        Self {
+            consumed: vec![false; keys],
+            pending_mismatch: vec![None; keys],
+        }
+    }
+}
+
+/// Whether the group has a repeating type-keyed entry anywhere in it, including
+/// inside a spliced group, which is what makes an otherwise unexpected key
+/// forgivable in the sweep above.
+fn nodes_have_wildcard(nodes: &[GroupNode]) -> bool {
+    nodes.iter().any(|node| match node {
+        GroupNode::Entry(e) => {
+            matches!(e.key, Some(MemberKey::Type { .. }))
+                && occur_bounds(e.occur.as_ref()).1.is_none()
+        }
+        GroupNode::Group { arms, .. } => arms.iter().any(|arm| nodes_have_wildcard(arm)),
+    })
+}
 
 fn resolve_root<'c>(cddl: &'c Cddl, root: Option<&'c str>) -> Option<&'c str> {
     match root {
@@ -1412,7 +1643,7 @@ mod tests {
 
     #[test]
     fn group_extension_second_choice_matches() {
-        // Regression: expand_group_name previously used find_map and only
+        // Regression: the group-name lookup previously used find_map and only
         // ever returned the *first* rule sharing a `//=`-extended name, so
         // the second extension's key ("b") was invisible to the matcher and
         // reported as an unexpected key.
@@ -1426,7 +1657,40 @@ mod tests {
 
     #[test]
     fn group_extension_both_choices_match() {
+        // `*` is zero or more *repetitions* of §3.9's group choice, so one of
+        // each plug is two repetitions. See the identical case in cbor_check.
         ok(r#"{"a":1,"b":2}"#, TWO_EXTENSIONS);
+    }
+
+    #[test]
+    fn a_socket_spliced_once_takes_exactly_one_plug() {
+        // Regression (D11): the plugs were concatenated into one group, so a
+        // single plug was rejected for the other's missing key and both plugs
+        // at once — the one thing a choice does not permit — were accepted.
+        const MANDATORY: &str = "\
+            x = { $c }\n\
+            $c //= ( a: uint )\n\
+            $c //= ( b: tstr )\n";
+        ok(r#"{"a":1}"#, MANDATORY);
+        ok(r#"{"b":"x"}"#, MANDATORY);
+        fail(r#"{"a":1,"b":"x"}"#, MANDATORY);
+        fail("{}", MANDATORY);
+    }
+
+    #[test]
+    fn the_plugs_of_an_array_socket_are_a_choice_too() {
+        // The array matcher walks the resolved group with its own code path,
+        // so it needs its own case.
+        // Both plugs have two entries because a single-entry plug written
+        // `( uint )` parses as a parenthesised *type*, not as a group, and the
+        // inclusion path never sees it.
+        const ARR: &str = "\
+            x = [ uint, $c ]\n\
+            $c //= ( uint, uint )\n\
+            $c //= ( tstr, tstr )\n";
+        ok("[0,1,2]", ARR);
+        ok(r#"[0,"a","b"]"#, ARR);
+        fail(r#"[0,1,"a"]"#, ARR);
     }
 
     // ── RFC 8610 §3.2/§3.9: occurrence on a group-inclusion entry ───────────
@@ -1452,6 +1716,96 @@ mod tests {
         // still require its entries — only zero-permitting indicators (`?`,
         // `*`, `n*m` with n absent/0) propagate optionality.
         fail("{}", "x = { c }\nc = ( a: uint )");
+    }
+
+    // ── RFC 8610 §3.2: an occurrence repeats a whole group ──────────────────
+    //
+    // The JSON side of D6, D10, D11's repeating-splice residue and D12. Same
+    // defect and same fix — `ast::resolve_map_group` and the group-wise
+    // occurrence loop are shared — but a separate matcher walks the result,
+    // so each shape needs its own case here.
+
+    #[test]
+    fn a_repetition_takes_the_whole_group_or_none_of_it() {
+        // D6: a concatenation of zero or more *pairs* of ints, so an odd
+        // number of them cannot match.
+        const PAIRS: &str = "a = [* (int, int)]";
+        ok("[]", PAIRS);
+        ok("[1,2]", PAIRS);
+        ok("[1,2,3,4]", PAIRS);
+        fail("[1]", PAIRS);
+        fail("[1,2,3]", PAIRS);
+    }
+
+    #[test]
+    fn each_repetition_of_a_group_choice_chooses_independently() {
+        // D6's second half: each repetition is a fresh match of the entry, so
+        // any mixture of the two arms matches.
+        const EITHER: &str = "a = [+ (int // tstr)]";
+        ok("[1,2]", EITHER);
+        ok("[1,-1]", EITHER);
+        ok(r#"["a","b"]"#, EITHER);
+        ok(r#"[1,"a"]"#, EITHER);
+        fail("[]", EITHER);
+        fail("[true]", EITHER);
+    }
+
+    #[test]
+    fn a_spliced_group_choice_offers_every_arm_in_a_map() {
+        // D10: the second arm was discarded, so an object taking it was
+        // rejected. Arms of unequal length, so one is not a prefix of the
+        // other.
+        const G: &str = "a = { k: int, g }\ng = ((p: int, ? q: int) // (r: int))";
+        ok(r#"{"k":0,"p":1}"#, G);
+        ok(r#"{"k":0,"p":1,"q":2}"#, G);
+        ok(r#"{"k":0,"r":1}"#, G);
+        fail(r#"{"k":0}"#, G);
+        fail(r#"{"k":0,"q":2}"#, G);
+    }
+
+    #[test]
+    fn a_spliced_group_choice_offers_every_arm_in_an_array() {
+        // D10 in an array, which the array matcher walks by its own path.
+        const H: &str = "b = [ 0, h ]\nh = ((int, tstr) // (bool))";
+        ok(r#"[0,1,"a"]"#, H);
+        ok("[0,true]", H);
+        fail("[0,1]", H);
+        fail(r#"[0,"a",1]"#, H);
+    }
+
+    #[test]
+    fn an_optional_group_splice_is_all_or_nothing_in_a_map() {
+        // D12: `? g` is all of `g` or none of it, never one of its two keys.
+        const OPT: &str = "a = { k: int, ? g }\ng = (p: int, q: int)";
+        ok(r#"{"k":0}"#, OPT);
+        ok(r#"{"k":0,"p":1,"q":2}"#, OPT);
+        fail(r#"{"k":0,"p":1}"#, OPT);
+        fail(r#"{"k":0,"q":2}"#, OPT);
+    }
+
+    #[test]
+    fn an_optional_group_splice_is_all_or_nothing_in_an_array() {
+        // D12 in an array: `[0,1]` has the `int` and not the `tstr`.
+        const OPT: &str = "a = [ 0, ? g ]\ng = (int, tstr)";
+        ok("[0]", OPT);
+        ok(r#"[0,1,"a"]"#, OPT);
+        fail("[0,1]", OPT);
+    }
+
+    #[test]
+    fn a_repeated_socket_splice_discriminates_three_ways() {
+        // D11's residue: `*` over §3.9's group choice is n *complete*
+        // repetitions, each choosing a plug. One of each plug matches; one
+        // entry from each plug does not; half of one plug does not.
+        const STAR: &str = "a = { k: int, * $$ext }\n\
+                            $$ext //= (p: int, q: int)\n\
+                            $$ext //= (r: tstr, s: tstr)\n";
+        ok(r#"{"k":0}"#, STAR);
+        ok(r#"{"k":0,"p":1,"q":2}"#, STAR);
+        ok(r#"{"k":0,"r":"a","s":"a"}"#, STAR);
+        ok(r#"{"k":0,"p":1,"q":2,"r":"a","s":"a"}"#, STAR);
+        fail(r#"{"k":0,"p":1,"s":"a"}"#, STAR);
+        fail(r#"{"k":0,"p":1}"#, STAR);
     }
 
     // ── Map-choice matching: value-mismatch reporting, unexpected keys ──────

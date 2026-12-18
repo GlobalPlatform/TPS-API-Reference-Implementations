@@ -1,0 +1,90 @@
+
+;# import cmw-autogen
+;# import comid-autogen
+
+results = {
+  ( environment-result // rim-result )
+  &(expiry: 10) => tdate ; RFC3339 date
+}
+
+environment-result = (
+  ; result-type: collected-artifacts
+  result-set //
+
+  ; result-type: source-artifacts
+  &(source-artifacts: 11) => [ + cmw.cbor-record ] //
+
+  ; result-type: both
+  (
+    result-set
+    &(source-artifacts: 11) => [ + cmw.cbor-record ]
+  )
+)
+
+rim-result = (
+  &(rims: 5) => cmw.cbor-collection
+)
+
+result-set //= reference-values
+result-set //= endorsed-values
+result-set //= trust-anchors
+result-set //= domains
+
+refval-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(rv-triple: 2) => comid.reference-triple-record
+}
+
+reference-values = (
+  &(rvq: 0) => [ * refval-quad ]
+)
+
+endval-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(ev-triple: 2) => comid.endorsed-triple-record
+}
+
+cond-endval-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(ce-triple: 2) => comid.conditional-endorsement-triple-record
+}
+
+endorsed-values = (
+  &(evq: 1) => [ * endval-quad ]
+  &(ceq: 2) => [ * cond-endval-quad ]
+)
+
+ak-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(ak-triple: 2) => comid.attest-key-triple-record
+}
+
+cots-stmt = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(cots: 2) => cots
+}
+
+trust-anchors = (
+  &(akq: 3) => [ * ak-quad ]
+  &(tas: 4) => [ * cots-stmt ]
+)
+
+membership-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(membership-triple: 2) => comid.domain-membership-triple-record
+}
+
+dependency-quad = {
+  &(authorities: 1) => [ + comid.$crypto-key-type-choice ]
+  &(dependency-triple: 2) => comid.domain-dependency-triple-record
+}
+
+domains = (
+  &(membership: 5) => [ * membership-quad ]
+  &(dependency: 6) => [ * dependency-quad ]
+)
+
+;
+; import CoTS
+;
+cots = "TODO COTS"

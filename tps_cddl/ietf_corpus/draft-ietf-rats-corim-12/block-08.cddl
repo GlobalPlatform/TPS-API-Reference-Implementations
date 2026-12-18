@@ -1,0 +1,6 @@
+
+corim-entity-map =
+  entity-map<$corim-role-type-choice, $$corim-entity-map-extension>
+
+$corim-role-type-choice /= &(manifest-creator: 1)
+$corim-role-type-choice /= &(manifest-signer: 2)

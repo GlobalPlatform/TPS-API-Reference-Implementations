@@ -1,0 +1,3 @@
+label = non-b-label / b-label
+non-b-label = tstr .regexp  "[A-Zac-z0-9][-_:.A-Za-z0-9]*" / uint
+b-label = tstr .regexp  "b[-_:.A-Za-z0-9]+" / nint

@@ -1,0 +1,5 @@
+RRHintValues = &(
+    ttl         : 0,
+    rdata-index : 1,
+)
+RRHints = uint .bits RRHintValues

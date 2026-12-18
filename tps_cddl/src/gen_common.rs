@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 use crate::ast::{
     Cddl, ConstraintOp, Group, GrpEnt, GrpEntBody, MemberKey, Rule, RuleBody, Type, Type1, Type2,
-    Value as CddlValue,
+    UnwrapTarget, Value as CddlValue, resolve_unwrap,
 };
 use crate::feature_manifest::FeatureManifest;
 use crate::validator::{FeatureUsage, extract_feature_usage};
@@ -280,6 +280,17 @@ pub fn type2_to_rust_type(t2: &Type2, cddl: &Cddl) -> (String, bool) {
                 ("tps_minicbor::Item<'a>".to_string(), true)
             }
         }
+        // RFC 8610 §3.7: `~t` where `t` is a tag has the tagged type, so a
+        // `Timestamp: ~posix-time` field is an integer, not an opaque item.
+        Type2::Unwrap {
+            name, args: None, ..
+        } => match resolve_unwrap(cddl, name) {
+            UnwrapTarget::Type(Some(inner)) => match inner.choices.first() {
+                Some(t1) => type2_to_rust_type(&t1.base, cddl),
+                None => ("tps_minicbor::Item<'a>".to_string(), true),
+            },
+            _ => ("tps_minicbor::Item<'a>".to_string(), true),
+        },
         Type2::ParenType(inner) => {
             if inner.choices.len() == 1 {
                 type2_to_rust_type(&inner.choices[0].base, cddl)
@@ -289,6 +300,16 @@ pub fn type2_to_rust_type(t2: &Type2, cddl: &Cddl) -> (String, bool) {
         }
         _ => ("tps_minicbor::Item<'a>".to_string(), true),
     }
+}
+
+/// Whether [`type2_to_rust_type`] gave up and fell back to an opaque item.
+///
+/// A member with this type is carried through the generated codec without being
+/// modelled: the decoder hands back the raw item and the encoder writes it
+/// again. Anything else has a concrete `Decode`/`EncodeItem` pair.
+#[must_use]
+pub fn is_opaque_rust_type(rust_type: &str) -> bool {
+    rust_type == "tps_minicbor::Item<'a>"
 }
 
 pub fn prelude_rust_type(name: &str) -> String {
@@ -468,7 +489,7 @@ pub fn cborseq_shape(t2: &Type2, cddl: &Cddl) -> Option<CborseqShape> {
 /// so a borrowed controller type is fine.
 pub fn cbor_field_rust_type(target: &Type2, is_seq: bool, cddl: &Cddl) -> Option<(String, bool)> {
     let (rt, nl) = type2_to_rust_type(target, cddl);
-    if rt == "tps_minicbor::Item<'a>" {
+    if is_opaque_rust_type(&rt) {
         return None;
     }
     if is_seq && cborseq_shape(target, cddl).is_none() {
@@ -703,7 +724,7 @@ pub fn union_variant_name(idx: usize, t1: &Type1, _cddl: &Cddl) -> String {
 ///
 /// The generated pattern binds the inner value as `v`, suitable for use in
 /// `match d.next()? { <pattern> => Ok(Enum::Variant(v)), ... }`.
-pub fn type2_item_pattern(t2: &Type2, _cddl: &Cddl) -> String {
+pub fn type2_item_pattern(t2: &Type2, cddl: &Cddl) -> String {
     match t2 {
         Type2::Typename { name, .. } if is_prelude(name) => match name.as_str() {
             "uint" => "tps_minicbor::Item::Unsigned(v)",
@@ -728,6 +749,16 @@ pub fn type2_item_pattern(t2: &Type2, _cddl: &Cddl) -> String {
         Type2::Map(_) => "tps_minicbor::Item::Map(v)".to_string(),
         Type2::Array(_) => "tps_minicbor::Item::Array(v)".to_string(),
         Type2::Tagged { .. } => "tps_minicbor::Item::Tag(v)".to_string(),
+        // The tag is gone once unwrapped, so the pattern is the inner type's.
+        Type2::Unwrap {
+            name, args: None, ..
+        } => match resolve_unwrap(cddl, name) {
+            UnwrapTarget::Type(Some(inner)) => match inner.choices.first() {
+                Some(t1) => type2_item_pattern(&t1.base, cddl),
+                None => "item @ _".to_string(),
+            },
+            _ => "item @ _".to_string(),
+        },
         _ => "item @ _".to_string(),
     }
 }
@@ -811,12 +842,20 @@ pub fn sanitise_field_name(name: &str) -> String {
 
 // ─── Map member-key representation ─────────────────────────────────────────────
 
-/// A literal CDDL map member key that codegen knows how to emit — either a
-/// text string (`name:` or `"name" =>`) or a byte string (`h'0102' =>`).
+/// A literal CDDL map member key that codegen knows how to emit — a text
+/// string (`name:` or `"name" =>`), a byte string (`h'0102' =>`), or an
+/// integer (`1 =>`, `-1 =>`).
+///
+/// Integer keys are the norm in COSE, CWT and EAT, so the two integer cases are
+/// not an edge case: they are most of the real schemas this generator sees.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MapKeyRepr {
     Text(String),
     Bytes(Vec<u8>),
+    /// A key that is zero or positive, carried on CBOR major type 0.
+    Uint(u64),
+    /// A key that is negative, carried on CBOR major type 1.
+    Nint(i64),
 }
 
 impl MapKeyRepr {
@@ -825,14 +864,30 @@ impl MapKeyRepr {
         match self {
             MapKeyRepr::Text(s) => sanitise_field_name(s),
             MapKeyRepr::Bytes(b) => bytes_field_name(b),
+            MapKeyRepr::Uint(n) => format!("key_{n}"),
+            MapKeyRepr::Nint(n) => format!("key_neg_{}", n.unsigned_abs()),
         }
     }
 
-    /// A Rust expression of type `&str` or `&[u8]` denoting this key's literal value.
+    /// A Rust expression denoting this key's literal value, by value.
+    ///
+    /// Text and byte-string keys are already reference expressions; integer keys
+    /// are not. Use [`ref_expr`](MapKeyRepr::ref_expr) where a `&K` is wanted.
     pub fn literal_expr(&self) -> String {
         match self {
             MapKeyRepr::Text(s) => format!("{s:?}"),
             MapKeyRepr::Bytes(b) => format!("&{}[..]", byte_string_literal(b)),
+            MapKeyRepr::Uint(n) => format!("{n}u64"),
+            MapKeyRepr::Nint(n) => format!("{n}i64"),
+        }
+    }
+
+    /// A Rust expression of reference type denoting this key, for the
+    /// `insert_key_value_ref` family.
+    pub fn ref_expr(&self) -> String {
+        match self {
+            MapKeyRepr::Text(_) | MapKeyRepr::Bytes(_) => self.literal_expr(),
+            MapKeyRepr::Uint(_) | MapKeyRepr::Nint(_) => format!("&{}", self.literal_expr()),
         }
     }
 
@@ -843,25 +898,153 @@ impl MapKeyRepr {
             MapKeyRepr::Bytes(b) => {
                 format!("tps_minicbor::Item::Bytes({})", byte_string_literal(b))
             }
+            MapKeyRepr::Uint(n) => format!("tps_minicbor::Item::Unsigned({n})"),
+            MapKeyRepr::Nint(n) => format!("tps_minicbor::Item::Negative({n})"),
+        }
+    }
+
+    /// The `s.<major>(key)?` statement that sizes this key.
+    pub fn size_stmt(&self) -> String {
+        match self {
+            MapKeyRepr::Text(_) => format!("s.text({})?;", self.literal_expr()),
+            MapKeyRepr::Bytes(_) => format!("s.bytes({})?;", self.literal_expr()),
+            MapKeyRepr::Uint(_) => format!("s.uint({})?;", self.literal_expr()),
+            MapKeyRepr::Nint(_) => format!("s.nint({})?;", self.literal_expr()),
+        }
+    }
+
+    /// This key under RFC 8949 preferred serialization.
+    ///
+    /// RFC 8949 section 4.2.1 orders a deterministic map by exactly these bytes,
+    /// so sorting literal keys by this at generation time is what lets the
+    /// generated encoder take the library's presorted path — a linear order
+    /// check with no scratch buffer, instead of a runtime sort.
+    ///
+    /// Note that the head leads, so the order is not the order of the keys as
+    /// written: integer keys 0..=23 precede every text key, and `"z"` precedes
+    /// `"aa"`.
+    ///
+    /// Spelled out here rather than delegated to the encoder so that it cannot
+    /// fail. A wrong order would be caught at run time by the library, but a
+    /// silent fallback on an encode error would not be.
+    pub fn encoded_bytes(&self) -> Vec<u8> {
+        match self {
+            MapKeyRepr::Text(s) => cbor_head_and_body(3, s.as_bytes()),
+            MapKeyRepr::Bytes(b) => cbor_head_and_body(2, b),
+            MapKeyRepr::Uint(n) => cbor_head(0, *n),
+            // CBOR carries a negative integer as -1 - n, and n is negative here,
+            // so this is exact rather than saturating.
+            MapKeyRepr::Nint(n) => cbor_head(1, n.unsigned_abs().saturating_sub(1)),
         }
     }
 }
 
+/// A CBOR head: the major type, and the argument in the shortest form that
+/// holds it (RFC 8949 section 4.2.1 preferred serialization).
+fn cbor_head(major: u8, argument: u64) -> Vec<u8> {
+    let mt = major << 5;
+    let mut out = Vec::with_capacity(9);
+    if argument < 24 {
+        out.push(mt | argument as u8);
+    } else if argument <= u64::from(u8::MAX) {
+        out.push(mt | 24);
+        out.push(argument as u8);
+    } else if argument <= u64::from(u16::MAX) {
+        out.push(mt | 25);
+        out.extend_from_slice(&(argument as u16).to_be_bytes());
+    } else if argument <= u64::from(u32::MAX) {
+        out.push(mt | 26);
+        out.extend_from_slice(&(argument as u32).to_be_bytes());
+    } else {
+        out.push(mt | 27);
+        out.extend_from_slice(&argument.to_be_bytes());
+    }
+    out
+}
+
+/// A CBOR head whose argument is a byte count, followed by those bytes.
+fn cbor_head_and_body(major: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = cbor_head(major, body.len() as u64);
+    out.extend_from_slice(body);
+    out
+}
+
 /// Extract the literal-key representation from a CDDL member key, if it is one
-/// codegen can emit (`Bareword`, text `Value`, or byte-string `Value`). Type-based
-/// wildcard keys (`MemberKey::Type`) are not literal and return `None`.
+/// codegen can emit. A float key returns `None`, as does a key whose type is
+/// not a literal at all (`* tstr => any`), since a struct field has to be named
+/// at generation time.
+///
+/// Note that `1 => uint` parses as [`MemberKey::Type`], not
+/// [`MemberKey::Value`] — the `=>` form takes a whole `type1` on the left, and
+/// `MemberKey::Value` is only the `1 : uint` colon shorthand. A `type1` that is
+/// a bare literal with no constraint *is* a literal key, and RFC 8610
+/// section 3.5.1 treats it as one, so both spellings land here.
 pub fn map_key_repr(key: &MemberKey) -> Option<MapKeyRepr> {
     match key {
         MemberKey::Bareword { name, .. } => Some(MapKeyRepr::Text(name.clone())),
+        MemberKey::Value { key, .. } => literal_map_key(key),
+        MemberKey::Type { key, .. } => match (&key.base, &key.constraint) {
+            // A constraint (`1..4 =>`, `tstr .size 4 =>`) describes a set of
+            // keys, not one key, even where the base is a literal.
+            (Type2::Value(v), None) => literal_map_key(v),
+            _ => None,
+        },
+    }
+}
+
+/// The [`MapKeyRepr`] for a CDDL literal, or `None` for a float.
+fn literal_map_key(value: &CddlValue) -> Option<MapKeyRepr> {
+    match value {
+        CddlValue::Text(s) => Some(MapKeyRepr::Text(s.clone())),
+        CddlValue::Bytes(b) => Some(MapKeyRepr::Bytes(b.bytes.clone())),
+        CddlValue::Int(n) => Some(match u64::try_from(*n) {
+            Ok(u) => MapKeyRepr::Uint(u),
+            Err(_) => MapKeyRepr::Nint(*n),
+        }),
+        CddlValue::Float(_) => None,
+    }
+}
+
+/// A human-readable description of a map entry that [`map_key_repr`] could not
+/// give a key, for the `// TODO:` marker the generators emit in its place.
+///
+/// An entry with no key at all splices a group into the enclosing map
+/// (`Report = { base, 1 => tstr }`, or an inline `( ... )`), which this
+/// generator does not flatten. Note that a bare name in that position is
+/// ambiguous in CDDL between a type and a group, so this covers both.
+pub fn unsupported_map_entry_reason(entry: &GrpEnt) -> &'static str {
+    match &entry.key {
+        Some(key) => unsupported_member_key_reason(key),
+        None => {
+            "a map member with no key splices a group into the enclosing map, \
+             which this generator does not flatten; write its members out, \
+             or give it a key of its own"
+        }
+    }
+}
+
+/// A human-readable description of a member key that [`map_key_repr`] rejected.
+fn unsupported_member_key_reason(key: &MemberKey) -> &'static str {
+    let (base, constraint) = match key {
         MemberKey::Value {
-            key: CddlValue::Text(s),
+            key: CddlValue::Float(_),
             ..
-        } => Some(MapKeyRepr::Text(s.clone())),
-        MemberKey::Value {
-            key: CddlValue::Bytes(b),
-            ..
-        } => Some(MapKeyRepr::Bytes(b.bytes.clone())),
-        MemberKey::Value { .. } | MemberKey::Type { .. } => None,
+        } => return "a float member key is not supported",
+        MemberKey::Bareword { .. } | MemberKey::Value { .. } => {
+            return "member key is not a literal this generator can emit";
+        }
+        MemberKey::Type { key, .. } => (&key.base, &key.constraint),
+    };
+    match (base, constraint) {
+        (Type2::Value(CddlValue::Float(_)), None) => "a float member key is not supported",
+        (_, Some(_)) => {
+            "a constrained member key (`1..4 =>`, `tstr .size 4 =>`) names a set of keys, \
+             not one key, so there is no struct field to generate"
+        }
+        _ => {
+            "a type-based member key (`* tstr => ...`) is not supported; \
+             a literal key is needed to name a struct field"
+        }
     }
 }
 
@@ -928,6 +1111,17 @@ fn type2_needs_lifetime(t2: &Type2, cddl: &Cddl, visited: &mut HashSet<String>) 
             .choices
             .iter()
             .any(|t1| type2_needs_lifetime(&t1.base, cddl, visited)),
+        Type2::Unwrap {
+            name, args: None, ..
+        } => match resolve_unwrap(cddl, name) {
+            UnwrapTarget::Type(Some(inner)) => inner
+                .choices
+                .iter()
+                .any(|t1| type2_needs_lifetime(&t1.base, cddl, visited)),
+            // The opaque-item fallback in `type2_to_rust_type` borrows.
+            UnwrapTarget::Type(None) => true,
+            _ => true,
+        },
         Type2::ParenType(inner) => inner
             .choices
             .iter()
@@ -957,5 +1151,105 @@ fn group_ent_needs_lifetime(ent: &GrpEnt, cddl: &Cddl, visited: &mut HashSet<Str
             .any(|t1| type2_needs_lifetime(&t1.base, cddl, visited)),
         GrpEntBody::GroupRef { name, .. } => rule_needs_lifetime_inner(name, cddl, visited),
         GrpEntBody::InlineGroup(g) => group_needs_lifetime(g, cddl, visited),
+    }
+}
+
+// ─── Tests ──────────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gen_key_encoded_bytes_are_preferred_serialization() {
+        // RFC 8949 section 4.2.1: the shortest head that holds the argument.
+        assert_eq!(MapKeyRepr::Uint(0).encoded_bytes(), vec![0x00]);
+        assert_eq!(MapKeyRepr::Uint(23).encoded_bytes(), vec![0x17]);
+        assert_eq!(MapKeyRepr::Uint(24).encoded_bytes(), vec![0x18, 0x18]);
+        assert_eq!(
+            MapKeyRepr::Uint(1000).encoded_bytes(),
+            vec![0x19, 0x03, 0xe8]
+        );
+        assert_eq!(
+            MapKeyRepr::Uint(1_000_000).encoded_bytes(),
+            vec![0x1a, 0x00, 0x0f, 0x42, 0x40]
+        );
+        assert_eq!(
+            MapKeyRepr::Uint(u64::MAX).encoded_bytes(),
+            vec![0x1b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]
+        );
+        // A negative integer is carried as -1 - n.
+        assert_eq!(MapKeyRepr::Nint(-1).encoded_bytes(), vec![0x20]);
+        assert_eq!(MapKeyRepr::Nint(-24).encoded_bytes(), vec![0x37]);
+        assert_eq!(
+            MapKeyRepr::Nint(-500).encoded_bytes(),
+            vec![0x39, 0x01, 0xf3]
+        );
+        assert_eq!(
+            MapKeyRepr::Nint(i64::MIN).encoded_bytes(),
+            vec![0x3b, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]
+        );
+        assert_eq!(
+            MapKeyRepr::Text("a".into()).encoded_bytes(),
+            vec![0x61, 0x61]
+        );
+        assert_eq!(
+            MapKeyRepr::Bytes(vec![0x01, 0x02]).encoded_bytes(),
+            vec![0x42, 0x01, 0x02]
+        );
+    }
+
+    #[test]
+    fn gen_key_order_is_on_encoded_bytes_not_on_spelling() {
+        let mut keys = vec![
+            MapKeyRepr::Text("aa".into()),
+            MapKeyRepr::Nint(-1),
+            MapKeyRepr::Uint(1000),
+            MapKeyRepr::Text("z".into()),
+            MapKeyRepr::Uint(0),
+            MapKeyRepr::Bytes(vec![0x01, 0x02]),
+        ];
+        keys.sort_by_key(MapKeyRepr::encoded_bytes);
+        assert_eq!(
+            keys,
+            vec![
+                // Head first, so every small integer precedes every string ...
+                MapKeyRepr::Uint(0),
+                MapKeyRepr::Uint(1000),
+                MapKeyRepr::Nint(-1),
+                MapKeyRepr::Bytes(vec![0x01, 0x02]),
+                // ... and the shorter string precedes the longer one even when
+                // its text sorts after.
+                MapKeyRepr::Text("z".into()),
+                MapKeyRepr::Text("aa".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn gen_key_integer_expressions() {
+        let k = MapKeyRepr::Uint(3);
+        assert_eq!(k.field_name(), "key_3");
+        assert_eq!(k.literal_expr(), "3u64");
+        assert_eq!(k.ref_expr(), "&3u64");
+        assert_eq!(k.size_stmt(), "s.uint(3u64)?;");
+        assert_eq!(k.decode_pattern(), "tps_minicbor::Item::Unsigned(3)");
+
+        let k = MapKeyRepr::Nint(-7);
+        assert_eq!(k.field_name(), "key_neg_7");
+        assert_eq!(k.ref_expr(), "&-7i64");
+        assert_eq!(k.size_stmt(), "s.nint(-7i64)?;");
+        assert_eq!(k.decode_pattern(), "tps_minicbor::Item::Negative(-7)");
+    }
+
+    #[test]
+    fn gen_key_text_and_bytes_are_already_references() {
+        let k = MapKeyRepr::Text("name".into());
+        assert_eq!(k.ref_expr(), k.literal_expr());
+        assert_eq!(k.size_stmt(), "s.text(\"name\")?;");
+
+        let k = MapKeyRepr::Bytes(vec![0x01]);
+        assert_eq!(k.ref_expr(), k.literal_expr());
+        assert_eq!(k.size_stmt(), "s.bytes(&b\"\\x01\"[..])?;");
     }
 }

@@ -1,0 +1,5 @@
+
+hash-entry = [
+  hash-alg-id: int,
+  hash-value: bytes,
+]

@@ -1,0 +1,42 @@
+CIT-object = CIT-command / Trigger-Status-Resource / Trigger-Collection
+
+Triggerspec = { ; see Section 5.2.1
+  type: Trigger-Type
+  ? metadata.urls: [* URI]
+  ? content.urls: [* URI]
+  ? content.ccid: [* Ccid]
+  ? metadata.patterns: [* Pattern-Match]
+  ? content.patterns: [* Pattern-Match]
+}
+
+Trigger-Type = "preposition" / "invalidate"
+   / "purge" ; see Section 5.2.2
+
+Trigger-Status = "pending" / "active" / "complete" / "processed"
+   / "failed" / "cancelling" / "cancelled" ; see Section 5.2.3
+
+Pattern-Match = { ; see Section 5.2.4
+  pattern: tstr
+  ? case-sensitive: bool
+  ? match-query-string: bool
+}
+
+Absolute-Time = number ; seconds since UNIX epoch (Section 5.2.5)
+
+Error-Description = { ; see Section 5.2.6
+  error: Error-Code
+  ? metadata.urls: [* URI]
+  ? content.urls: [* URI]
+  ? metadata.patterns: [* Pattern-Match]
+  ? content.patterns: [* Pattern-Match]
+  ? description: tstr
+}
+
+Error-Code = "emeta" / "econtent" / "eperm" / "ereject"
+   / "ecdn" / "ecanceled"  ; see Section 5.2.7
+
+Ccid = tstr ; see RFC 8006
+
+Cdn-PID = tstr .regexp "AS[0-9]+:[0-9]+"
+
+URI = tstr

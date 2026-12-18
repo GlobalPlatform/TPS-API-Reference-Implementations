@@ -1,0 +1,3 @@
+
+embedded-claims = text .json claims
+claims = {iss: text, exp: text}

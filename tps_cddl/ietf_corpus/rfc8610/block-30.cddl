@@ -1,0 +1,4 @@
+NameComponents = (
+  ? firstName: tstr,
+  ? familyName: tstr,
+)

@@ -1,0 +1,6 @@
+block-preamble        = 0
+block-statistics      = 1
+block-tables          = 2
+query-responses       = 3
+address-event-counts  = 4
+malformed-messages    = 5

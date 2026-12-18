@@ -4,7 +4,9 @@
 test fixtures. This document goes further in two directions:
 
 1. **Real-world CDDL** — the four non-trivial example files under
-   `tps_cbor_gui/examples/` (`rfc9052.cddl` (COSE), `rfc8392.cddl` (CWT),
+   `examples/` at the repository root — they lived in `tps_cbor_gui/examples/`
+   when this was run, and moved when that crate was retired
+   (`rfc9052.cddl` (COSE), `rfc8392.cddl` (CWT),
    `rfc9711.cddl` (EAT), `gp_eap.cddl` (GlobalPlatform TEE/SE attestation
    profile)), each hundreds of lines, using modules
    (`;# include`/`;# start`), generics, sockets/plugs, and every RFC 8610/
@@ -357,6 +359,99 @@ authored, filed here since it directly explains why the RFC 8610 §3.8.6
 worked example (which uses `time:` as its key) initially appeared to fail
 across the board on Rust `cddl` before the cause was isolated.
 
+## Divergence 16: Ruby `cddl` gem's failure diagnostic embeds a copy of itself, so a *successful* validation costs super-exponential memory in the number of elements reaching a choice
+
+Unlike every other divergence here, this one is not a conformance
+judgment — the gem's verdicts on this schema are correct. It is a cost
+defect, and it arrived from outside: a CBOR mailing-list report of
+2026-11-26 described `cddl tip.cddl validate fixture.cbor` hanging on a
+148-byte input, and asked the list whether the cost "already follows from
+how CDDL choices of similar array shapes are matched (so any faithful
+implementation should expect a combinatorial blow-up)". It does not, and
+the distinction is worth recording because the answer turns on something
+an implementer of this crate could plausibly get wrong in the same way.
+
+The reporter's schema, reproduced verbatim as
+`tests/fixtures/choice_of_arrays_scaling.cddl`:
+
+```cddl
+body = { "rules": [* rule] }
+rule = { "id": tstr, "action": action-expr }
+action-expr = ["pass"] / ["accept"] / ["next"] / ["drop"] / ["block"] / [tstr, * any]
+```
+
+against `{"rules": [{"id": "r1", "action": ["drop"]}, ... x N]}`.
+Reproduced byte-identically on 0.12.6 (the version in the table above) and
+on the reporter's 0.12.14; the defective line is identical in both.
+
+**The search is already linear.** Counting matcher entries with the
+diagnostic accumulator replaced by a sink that discards appends gives
+`validate1a = 11N+3` and `validate_result = 4N+1` exactly — N=100
+validates in 0.19 s with that sink in place. There is no backtracking
+blow-up to attribute to RFC 8610's array matching.
+
+**The diagnostic is not.** `lib/cddl.rb:1069` in 0.12.14 (`:1047` in
+0.12.6), in the array matcher:
+
+```ruby
+ann if validate_result(idx == d.size) { "#{validate_diag.inspect} -- cannot complete (#{idx}, #{d.size}) array #{d} for #{where}" }
+```
+
+`validate_result(check)` appends the block's value to `@last_message` when
+`check` is false (`:863`), and `validate_diag` returns `[@last_data,
+@last_rule, @last_message]` (`:839`) — i.e. the accumulator itself. Every
+alternative that fails the array-completion check therefore appends an
+`inspect` of everything accumulated so far, and `inspect` re-escapes the
+escapes introduced on the previous round, so the growth *factor* grows
+too. Final `@last_message` length, on inputs that all validate
+successfully:
+
+| N | `@last_message` chars | factor | wall | RSS |
+|---|---|---|---|---|
+| 1 | 2,476 | — | 0.27 s | 30 MB |
+| 2 | 28,099 | x11.3 | 0.20 s | 30 MB |
+| 3 | 389,815 | x13.9 | 0.22 s | 32 MB |
+| 4 | 7,515,034 | x19.3 | 0.30 s | 60 MB |
+| 5 | 178,766,770 | x23.8 | 2.21 s | 451 MB |
+| 6 | ~5x10^9 (extrapolated) | — | `NoMemoryError` at 38 s | >3.7 GB |
+
+178 MB of diagnostic text for a 148-byte valid input, then discarded
+unread. The reported "hang" is therefore allocation and GC, not search:
+under a 6 GB address-space cap N=6 dies with `NoMemoryError`; uncapped it
+takes the machine, which it did once during this investigation.
+
+**It is one interpolation.** Deleting `#{validate_diag.inspect} ` from
+that message and changing nothing else takes N=100 to 0.19 s at 31 MB,
+with verdicts unchanged (valid exits 0, invalid exits non-zero) and the
+surviving text still naming the failing array, the index reached, and the
+schema position. Same on both versions.
+
+**What drives the cost is how many alternatives fail *before* the
+matching one**, not the size of the choice or the similarity of the array
+shapes. Three controls on the identical input separate these:
+
+| schema shape | failing alts per element | `@last_message` at N=4 | N=100 |
+|---|---|---|---|
+| as reported (`["drop"]` 4th of 6) | 3 | 7,515,034 | takes the box |
+| `["accept"]`/`["next"]` removed (reporter's control 1) | 1 | 5,558 | `NoMemoryError` at N=18 |
+| `["drop"]` moved first, all 6 kept | 0 | 0 | 0.21 s, 30 MB |
+| verbs folded into `[action-verb]` (reporter's control 2) | 0 | 0 | 0.19 s, 30 MB |
+
+Two things fall out of that table. The reporter's control 1 is **not** a
+fix: it drops the base of the exponential from ~20 to ~2.2, moving the
+cliff from N=6 to N≈16-18 rather than removing it, so anyone adopting it
+as a workaround will meet this again. And ordering alone is sufficient —
+the choice can keep all six alternatives provided the one that matches is
+reached first — which is what pins the mechanism to the accumulator rather
+than to the choice.
+
+**Spec basis**: a choice of one-element arrays with distinct literal heads
+is decidable on one element of lookahead, and nothing in RFC 8610 §2.2.2
+or §3.3-§3.5 imposes a backtracking discipline that would make this
+expensive. There is no RFC-sanctioned reading under which this input costs
+super-linear work, so the answer given to the list was that this is an
+implementation accident rather than a property of CDDL.
+
 ## Where this leaves `tps_cddl`
 
 No new correctness gap was found in `tps_cddl` beyond the one bug this
@@ -391,6 +486,18 @@ larger scale than the original `CDDL_TOOL_COMPARISON.md`:
   RFC 8610-legal tab whitespace (per RFC 5234 §B.1) *and* correctly
   evaluates `.feature`-gated generics in both the accept and reject
   direction, without any extra CLI flag needed.
+- Neither of `tps_cddl`'s two engines has an analogue of Divergence 16.
+  Both are linear in the number of elements reaching a choice of similar
+  one-element array types, and the position of the matching alternative
+  within the choice does not change the per-element cost: measured 1.0x
+  per-element from N=1,024 to N=16,384, and 1.3x for three failing
+  alternatives per element over none. `cbor_check` does 100,000 elements
+  (382 KB of CBOR) in 0.35 s at 10 MB RSS. On the reject path the
+  diagnostic is a constant 66 bytes regardless of N — the opposite failure
+  mode to the gem's, and arguably too terse: it names the root rule but
+  not which element failed, which is worth revisiting independently.
+  `tests/choice_of_arrays_scaling.rs` holds both engines to this, the
+  interpreter via its step budget rather than a clock.
 
 ## Practical takeaways for reuse of these external tools elsewhere in this project
 
@@ -429,3 +536,12 @@ section still applies. Additionally, from this pass:
 - Avoid tab characters in any CDDL file that might ever be fed to the
   Ruby gem or to `@cbortech/cbor` — both are non-conformant here (crash vs.
   hard-reject) despite RFC 5234 permitting tabs as CDDL whitespace.
+- Never run the Ruby gem's `validate` on a schema with a choice of similar
+  array shapes without an address-space cap — `( ulimit -v 4000000;
+  timeout 120 ... )`. Per Divergence 16 the failure mode is allocation,
+  not time, so a timeout alone does not contain it: the gem will exhaust
+  machine memory on inputs of a few dozen elements and take the session
+  with it. If the gem is used as an oracle in any comparison harness here,
+  cap every invocation, and remember that the cost depends on the schema's
+  *alternative ordering*, so a shape that is cheap today is not
+  necessarily cheap after an unrelated edit to the schema.

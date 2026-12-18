@@ -1,0 +1,19 @@
+
+measured-component = {
+  component-id-label => component-id
+  measurement
+  ? authorities-label => [ + authority-id-type ]
+  ? flags-label => flags-type
+}
+
+measurement //= ( digested-measurement-label => digest )
+measurement //= ( raw-measurement-label => bytes )
+
+authority-id-type = eat.JC<bytes-b64u, bytes>
+flags-type = eat.JC<bytes8-b64u, bytes8>
+
+component-id-label = eat.JC<"id", 1>
+digested-measurement-label = eat.JC<"digested-measurement", 2>
+raw-measurement-label = eat.JC<"raw-measurement", 5>
+authorities-label = eat.JC<"authorities", 3>
+flags-label = eat.JC<"flags", 4>

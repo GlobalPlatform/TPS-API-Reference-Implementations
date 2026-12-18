@@ -2,7 +2,7 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries
  * SPDX-License-Identifier: MIT
  **************************************************************************************************/
-//! Every IDE command, defined once as a GPUI [`Action`].
+//! Every IDE command, defined once as a GPUI [`Action`](gpui_kit::Action).
 //!
 //! `UI_DESIGN.md:49-54` asks for a menu that follows platform convention, with keyboard shortcuts
 //! matching it. The only way to get that without the two drifting apart is for the menu and the

@@ -1,0 +1,3 @@
+
+signature-for-json = text .b64u signature
+signature = bytes .cbor COSE_Sign1

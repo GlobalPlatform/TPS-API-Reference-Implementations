@@ -1,0 +1,27 @@
+
+C509CertificationRequestTemplate = [
+   c509CertificationRequestTemplateType: int,
+   c509CertificationRequestType: [+ int] / undefined,
+   subjectSignatureAlgorithm: [+ AlgorithmIdentifier] / undefined,
+   subject: NameTemplate / undefined,
+   subjectPublicKeyAlgorithm: [+ AlgorithmIdentifier] / undefined,
+   subjectPublicKey: undefined,
+   extensionsRequest: ExtensionsTemplate / undefined,
+]
+
+NameTemplate = [ * RDNAttributeTemplate ]
+
+RDNAttributeTemplate = (
+    ( attributeType: uint, minOccurs: uint, maxOccurs: uint,
+      attributeValue: SpecialText / undefined ) //
+    ( attributeType: ~oid, minOccurs: uint, maxOccurs: uint,
+      attributeValue: bytes / undefined )
+)
+
+ExtensionsTemplate = [ * ExtensionTemplate ]
+
+ExtensionTemplate = (
+    ( extensionID: uint, optional: bool, extensionValue: any ) //
+    ( extensionID: ~oid, optional: bool,
+    extensionValue: bytes / undefined )
+)

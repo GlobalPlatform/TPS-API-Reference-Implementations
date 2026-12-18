@@ -2,17 +2,22 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries
  * SPDX-License-Identifier: MIT
  **************************************************************************************************/
+//! `encrypt0 encrypt` and `encrypt0 decrypt`.
+
 use std::path::PathBuf;
 
 use ring::rand::{SecureRandom, SystemRandom};
+use serde_json::{Value, json};
 use tps_cose::{
     CoseKey, Encrypt0Builder, EncryptAlgorithm, Payload, decode_encrypt0,
     decrypt_encrypt0_with_cose_key,
 };
 
 use crate::{
+    Outcome,
     error::CliError,
-    io::{decode_hex_arg, read_input, write_output},
+    io::{decode_hex_arg, read_file, read_input, write_output},
+    report::{deliver, emit, path_json},
 };
 
 pub struct EncryptArgs {
@@ -46,6 +51,25 @@ fn parse_alg(s: &str) -> Result<EncryptAlgorithm, CliError> {
     }
 }
 
+/// The inverse of [`parse_alg`]: the spelling `--alg` accepts, for a response to report back.
+///
+/// Deliberately not the COSE registry name or the numeric label. A caller that reads `a128gcm`
+/// out of one response can put it straight into the next command, which it could not do with
+/// either of the alternatives.
+fn alg_name(alg: EncryptAlgorithm) -> &'static str {
+    match alg {
+        EncryptAlgorithm::A128Gcm => "a128gcm",
+        EncryptAlgorithm::AesCcm16_64_128 => "a128ccm-16-64-128",
+        EncryptAlgorithm::AesCcm16_64_256 => "a128ccm-16-64-256",
+        EncryptAlgorithm::AesCcm64_64_128 => "a128ccm-64-64-128",
+        EncryptAlgorithm::AesCcm64_64_256 => "a128ccm-64-64-256",
+        EncryptAlgorithm::AesCcm16_128_128 => "a128ccm-16-128-128",
+        EncryptAlgorithm::AesCcm16_128_256 => "a128ccm-16-128-256",
+        EncryptAlgorithm::AesCcm64_128_128 => "a128ccm-64-128-128",
+        EncryptAlgorithm::AesCcm64_128_256 => "a128ccm-64-128-256",
+    }
+}
+
 fn nonce_len(alg: EncryptAlgorithm) -> usize {
     match alg {
         EncryptAlgorithm::A128Gcm => 12,
@@ -60,8 +84,8 @@ fn nonce_len(alg: EncryptAlgorithm) -> usize {
     }
 }
 
-pub fn encrypt(args: EncryptArgs) -> Result<(), CliError> {
-    let key_bytes = std::fs::read(&args.key)?;
+pub fn encrypt(args: EncryptArgs, json: bool) -> Result<Outcome, CliError> {
+    let key_bytes = read_file(&args.key)?;
     let key = CoseKey::decode(&key_bytes).map_err(CliError::Cose)?;
     let plaintext = read_input(args.input.as_deref())?;
     let aad = decode_hex_arg(args.aad.as_deref())?;
@@ -78,7 +102,7 @@ pub fn encrypt(args: EncryptArgs) -> Result<(), CliError> {
         let mut buf = vec![0u8; nonce_len(alg)];
         SystemRandom::new()
             .fill(&mut buf)
-            .map_err(|_| CliError::msg("failed to generate random nonce"))?;
+            .map_err(|_| CliError::internal("failed to generate random nonce"))?;
         buf
     };
 
@@ -101,12 +125,32 @@ pub fn encrypt(args: EncryptArgs) -> Result<(), CliError> {
             &mut out,
         )?;
 
-    write_output(args.output.as_deref(), &out[..n])?;
-    Ok(())
+    let message = &out[..n];
+    if json {
+        let cose_hex = deliver(args.output.as_deref(), message)?;
+        emit(json!({
+            "command": "encrypt0 encrypt",
+            "ok": true,
+            "algorithm": alg_name(alg),
+            "key": path_json(Some(&args.key)),
+            "input": path_json(args.input.as_deref()),
+            "output": path_json(args.output.as_deref()),
+            "plaintext_bytes": pt_len,
+            // Reported because a nonce generated here is otherwise unrecoverable without
+            // decoding the artifact, and because a caller reusing one with the same key destroys
+            // the confidentiality of both messages -- so it is worth being able to see.
+            "nonce_hex": hex::encode(&nonce),
+            "bytes": message.len(),
+            "cose_hex": cose_hex,
+        }));
+    } else {
+        write_output(args.output.as_deref(), message)?;
+    }
+    Ok(Outcome::Done)
 }
 
-pub fn decrypt(args: DecryptArgs) -> Result<(), CliError> {
-    let key_bytes = std::fs::read(&args.key)?;
+pub fn decrypt(args: DecryptArgs, json: bool) -> Result<Outcome, CliError> {
+    let key_bytes = read_file(&args.key)?;
     let key = CoseKey::decode(&key_bytes).map_err(CliError::Cose)?;
     let input = read_input(args.input.as_deref())?;
     let aad = decode_hex_arg(args.aad.as_deref())?;
@@ -117,19 +161,59 @@ pub fn decrypt(args: DecryptArgs) -> Result<(), CliError> {
     let mut enc_structure_buf = vec![0u8; ciphertext_len + 512];
     let mut plaintext_buf = vec![0u8; ciphertext_len];
 
-    let n = decrypt_encrypt0_with_cose_key(
+    // The algorithm the artifact declares, which is the one that was applied: there is no `--alg`
+    // on decrypt. `None` would have failed the decrypt below, but it is reported rather than
+    // assumed so that the response never names an algorithm the artifact did not.
+    let algorithm = encrypt0.effective_algorithm().map(alg_name);
+
+    let result = decrypt_encrypt0_with_cose_key(
         &encrypt0,
         &key,
         &aad,
         None,
         &mut enc_structure_buf,
         &mut plaintext_buf,
-    )?;
+    );
 
-    match args.output {
-        Some(ref path) => write_output(Some(path.as_path()), &plaintext_buf[..n])?,
-        None => println!("{}", hex::encode(&plaintext_buf[..n])),
+    // A failed AEAD tag arrives as `CoseError::InvalidSignature`, and it is a verdict, not a
+    // fault: the ciphertext was not produced by a holder of this key under this nonce and AAD.
+    // The plaintext behind a failed tag is unauthenticated attacker input and is never released,
+    // which is the one rule a COSE_Encrypt0 consumer cannot be allowed to get wrong.
+    let plaintext = CliError::verdict(result)?.map(|n| &plaintext_buf[..n]);
+
+    if json {
+        let (plaintext_hex, plaintext_bytes, output) = match plaintext {
+            Some(pt) => (
+                deliver(args.output.as_deref(), pt)?,
+                json!(pt.len()),
+                path_json(args.output.as_deref()),
+            ),
+            None => (Value::Null, Value::Null, Value::Null),
+        };
+        emit(json!({
+            "command": "encrypt0 decrypt",
+            "ok": true,
+            "valid": plaintext.is_some(),
+            "algorithm": algorithm,
+            "key": path_json(Some(&args.key)),
+            "input": path_json(args.input.as_deref()),
+            "output": output,
+            "bytes": input.len(),
+            "plaintext_bytes": plaintext_bytes,
+            "plaintext_hex": plaintext_hex,
+        }));
+    } else if let Some(pt) = plaintext {
+        match args.output {
+            Some(ref path) => write_output(Some(path.as_path()), pt)?,
+            None => println!("{}", hex::encode(pt)),
+        }
+    } else {
+        eprintln!("error: decryption failed: the authentication tag did not check");
     }
 
-    Ok(())
+    if plaintext.is_some() {
+        Ok(Outcome::Done)
+    } else {
+        Ok(Outcome::NotAuthentic)
+    }
 }

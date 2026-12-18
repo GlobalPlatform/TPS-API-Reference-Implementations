@@ -1,0 +1,8 @@
+
+DistributionPointName = [
+  fullName:  [ 2 * text ] / text,
+  reasons:   uint / null,
+  cRLIssuer: Name / null,
+]
+
+CRLDistributionPoints = [ + DistributionPointName ] / text

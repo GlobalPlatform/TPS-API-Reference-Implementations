@@ -1,0 +1,2 @@
+
+root = { a: bool, b: number, ? c: tstr, ? d: tdate }

@@ -1,0 +1,13 @@
+;
+; The File Preamble.
+;
+FilePreamble = {
+    major-format-version => 1,
+    minor-format-version => 0,
+    ? private-version    => uint,
+    block-parameters     => [+ BlockParameters],
+}
+major-format-version = 0
+minor-format-version = 1
+private-version      = 2
+block-parameters     = 3

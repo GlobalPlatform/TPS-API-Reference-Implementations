@@ -1,0 +1,26 @@
+; Verbatim from the CBOR mailing-list report of 2026-11-26 ("validate started
+; to hang on a modest fixture"), which asked whether the Ruby `cddl` gem's
+; super-linear cost on this schema is a defect in that gem or a consequence of
+; how RFC 8610 says choices of similar array shapes are matched.
+;
+; It is the former — the gem's matching is already linear here; what grows is
+; its failure-diagnostic accumulator, which embeds a copy of itself (D16 in
+; CDDL_STRESS_TEST.md). The schema is kept here because it is the shape that
+; found the question, and because the property it asks about — that matching
+; cost not depend on how many alternatives of a choice fail before the
+; matching one — is one this crate has to keep.
+
+body = {
+  "rules": [* rule]
+}
+rule = {
+  "id": tstr,
+  "action": action-expr
+}
+action-expr =
+  ["pass"] /
+  ["accept"] /
+  ["next"] /
+  ["drop"] /
+  ["block"] /
+  [tstr, * any]

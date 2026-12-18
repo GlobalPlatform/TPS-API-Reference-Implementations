@@ -1,0 +1,111 @@
+
+psa-token = {
+    psa-nonce
+    psa-instance-id
+    psa-verification-service-indicator
+    psa-profile
+    psa-implementation-id
+    psa-client-id
+    psa-lifecycle
+    psa-certification-reference
+    ? psa-boot-seed
+    psa-software-components
+}
+
+psa-client-id-key = 2394
+psa-lifecycle-key = 2395
+psa-implementation-id-key = 2396
+psa-certification-reference-key = 2398
+psa-software-components-key = 2399
+psa-verification-service-indicator-key = 2400
+
+nonce-label = 10
+ueid-label = 256
+boot-seed-label = 268
+profile-label = 265
+
+psa-hash-type = bytes .size 32 / bytes .size 48 / bytes .size 64
+
+psa-boot-seed-type = bytes .size (8..32)
+
+psa-boot-seed = (
+    boot-seed-label => psa-boot-seed-type
+)
+
+psa-client-id-nspe-type = -2147483648...0
+psa-client-id-spe-type = 1..2147483647
+
+psa-client-id-type = psa-client-id-nspe-type / psa-client-id-spe-type
+
+psa-client-id = (
+    psa-client-id-key => psa-client-id-type
+)
+
+psa-certification-reference-type = text .regexp "[0-9]{13}-[0-9]{5}"
+
+psa-certification-reference = (
+    ? psa-certification-reference-key =>
+        psa-certification-reference-type
+)
+
+psa-implementation-id-type = bytes .size 32
+
+psa-implementation-id = (
+    psa-implementation-id-key => psa-implementation-id-type
+)
+
+psa-instance-id-type = bytes .size 33
+
+psa-instance-id = (
+    ueid-label => psa-instance-id-type
+)
+
+psa-nonce = (
+    nonce-label => psa-hash-type
+)
+
+psa-profile-type = "tag:psacertified.org,2023:psa#tfm"
+
+psa-profile = (
+    profile-label => psa-profile-type
+)
+
+psa-lifecycle-unknown-type = 0x0000..0x00ff
+psa-lifecycle-assembly-and-test-type = 0x1000..0x10ff
+psa-lifecycle-psa-rot-provisioning-type = 0x2000..0x20ff
+psa-lifecycle-secured-type = 0x3000..0x30ff
+psa-lifecycle-non-psa-rot-debug-type = 0x4000..0x40ff
+psa-lifecycle-recoverable-psa-rot-debug-type = 0x5000..0x50ff
+psa-lifecycle-decommissioned-type = 0x6000..0x60ff
+
+psa-lifecycle-type =
+    psa-lifecycle-unknown-type /
+    psa-lifecycle-assembly-and-test-type /
+    psa-lifecycle-psa-rot-provisioning-type /
+    psa-lifecycle-secured-type /
+    psa-lifecycle-non-psa-rot-debug-type /
+    psa-lifecycle-recoverable-psa-rot-debug-type /
+    psa-lifecycle-decommissioned-type
+
+psa-lifecycle = (
+    psa-lifecycle-key => psa-lifecycle-type
+)
+
+psa-software-component = {
+  ? &(measurement-type: 1) => text
+    &(measurement-value: 2) => psa-hash-type
+  ? &(version: 4) => text
+    &(signer-id: 5) => psa-hash-type
+  ? &(measurement-desc: 6) => text
+}
+
+psa-software-components = (
+    psa-software-components-key => [ + psa-software-component ]
+)
+
+psa-verification-service-indicator-type = text
+
+psa-verification-service-indicator = (
+    ? psa-verification-service-indicator-key =>
+        psa-verification-service-indicator-type
+)

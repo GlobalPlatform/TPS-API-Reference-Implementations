@@ -1,0 +1,92 @@
+
+grasp-message = (message .within message-structure) / noop-message
+
+message-structure = [MESSAGE_TYPE, session-id, ?initiator,
+                     *grasp-option]
+
+MESSAGE_TYPE = 0..255
+session-id = 0..4294967295 ; up to 32 bits
+grasp-option = any
+
+
+discovery-message = [M_DISCOVERY, session-id, initiator, objective]
+
+
+response-message = [M_RESPONSE, session-id, initiator, ttl,
+                    (+locator-option // divert-option), ?objective]
+
+ttl = 0..4294967295 ; in milliseconds
+
+
+request-negotiation-message = [M_REQ_NEG, session-id, objective]
+
+request-synchronization-message = [M_REQ_SYN, session-id, objective]
+
+
+negotiation-message = [M_NEGOTIATE, session-id, objective]
+
+
+end-message = [M_END, session-id, accept-option / decline-option]
+
+
+wait-message = [M_WAIT, session-id, waiting-time]
+waiting-time = 0..4294967295 ; in milliseconds
+
+
+synch-message = [M_SYNCH, session-id, objective]
+
+
+invalid-message = [M_INVALID, session-id, ?any]
+
+
+noop-message = [M_NOOP]
+
+
+divert-option = [O_DIVERT, +locator-option]
+
+
+accept-option = [O_ACCEPT]
+
+
+decline-option = [O_DECLINE, ?reason]
+reason = text  ; optional UTF-8 error message
+
+
+ipv6-locator-option = [O_IPv6_LOCATOR, ipv6-address,
+                       transport-proto, port-number]
+ipv6-address = bytes .size 16
+
+transport-proto = IPPROTO_TCP / IPPROTO_UDP
+IPPROTO_TCP = 6
+IPPROTO_UDP = 17
+port-number = 0..65535
+
+
+ipv4-locator-option = [O_IPv4_LOCATOR, ipv4-address,
+                       transport-proto, port-number]
+ipv4-address = bytes .size 4
+
+
+fqdn-locator-option = [O_FQDN_LOCATOR, text,
+                       transport-proto, port-number]
+
+
+uri-locator-option = [O_URI_LOCATOR, text,
+                      transport-proto / null, port-number / null]
+
+
+objective = [objective-name, objective-flags,
+             loop-count, ?objective-value]
+
+objective-name = text
+objective-value = any
+loop-count = 0..255
+
+
+objective-flags = uint .bits objective-flag
+objective-flag = &(
+  F_DISC: 0    ; valid for discovery
+  F_NEG: 1     ; valid for negotiation
+  F_SYNCH: 2   ; valid for synchronization
+  F_NEG_DRY: 3 ; negotiation is a dry run
+)

@@ -1,0 +1,7 @@
+
+ CoAP-EAP_Info = {
+    ?  1 : [+ int],     ; Cipher Suite (CS-C or CS-I)
+    ?  2 : bstr,        ; RID-C
+    ?  3 : bstr,        ; RID-I
+    ?  4 : uint         ; Session-Lifetime
+}

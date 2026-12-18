@@ -1,0 +1,4 @@
+basic-header-group = (
+  field1: int,
+  field2: text,
+)

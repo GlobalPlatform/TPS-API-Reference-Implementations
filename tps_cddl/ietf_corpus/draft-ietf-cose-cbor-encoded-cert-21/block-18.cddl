@@ -1,0 +1,9 @@
+
+PolicyIdentifier = int / ~oid
+PolicyQualifierInfo = (
+  policyQualifierId: int / ~oid,
+  qualifier: text,
+)
+CertificatePolicies = [
+  + ( PolicyIdentifier, [ * PolicyQualifierInfo ] )
+]

@@ -3,7 +3,7 @@
 
 [package]
 name = "rot13_connector"
-version = "0.10.0"
+version = "0.10.2"
 edition = "2024"
 license = "MIT"
 authors = ["Jeremy O'Donoghue <quic_jodonogh@quicinc.com>", "Jeremy O'Donoghue <jodonogh@qti.qualcomm.com>"]

@@ -1,0 +1,12 @@
+;
+; Malformed messages.
+;
+MalformedMessage = {
+    ? time-offset           => uticks,   ; Time offset from
+                                         ; start of Block
+    ? client-address-index  => uint,
+    ? client-port           => uint,
+    ? message-data-index    => uint,
+}
+; Other map key values already defined above.
+message-data-index = 3

@@ -1,0 +1,3 @@
+t = [group4a]
+group4a = ((+ a) // (b / c))
+a = 1 b = 2 c = 3

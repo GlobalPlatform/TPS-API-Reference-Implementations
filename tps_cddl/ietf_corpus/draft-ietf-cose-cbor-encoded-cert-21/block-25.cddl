@@ -1,0 +1,10 @@
+
+DhSigStatic = MessageDigest / DhSigStaticType
+
+MessageDigest = bytes
+
+DhSigStaticType = [
+  issuer: Name,
+  certificateSerialNumber: CertificateSerialNumber,
+  hashValue: MessageDigest,
+]

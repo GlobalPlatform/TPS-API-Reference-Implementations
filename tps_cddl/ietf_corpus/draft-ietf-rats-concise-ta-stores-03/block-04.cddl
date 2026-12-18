@@ -1,0 +1,26 @@
+
+trust-anchor = [
+  format => $pkix-ta-type
+  data => bstr
+]
+
+cas-and-tas-map = {
+ tastore.tas => [ + trust-anchor ]
+ ? tastore.cas => [ + pkix-cert-data ]
+}
+
+; cas-and-tas-map indices
+tastore.tas = 0
+tastore.cas = 1
+
+; format values
+$pkix-ta-type /= tastore.pkix-cert-type
+$pkix-ta-type /= tastore.pkix-tainfo-type
+$pkix-ta-type /= tastore.pkix-spki-type
+
+tastore.pkix-cert-type = 0
+tastore.pkix-tainfo-type = 1
+tastore.pkix-spki-type = 2
+
+; certificate type
+pkix-cert-data = bstr

@@ -1,0 +1,21 @@
+
+signature-for-json = text .b64u signature
+signature = bytes .cbor COSE_Sign1
+
+
+yang-json-sid = text .base10 (0..9223372036854775807)
+
+
+my_alg_19 = hexlabel<19>
+hexlabel<K> = text .printf (["0x%04x", K])
+
+
+embedded-claims = text .json claims
+claims = {iss: text, exp: text}
+
+
+legacy-ip-address = text .join legacy-ip-address-elements
+legacy-ip-address-elements = [bytetext, ".", bytetext, ".",
+                              bytetext, ".", bytetext]
+bytetext = text .base10 byte
+byte = 0..255

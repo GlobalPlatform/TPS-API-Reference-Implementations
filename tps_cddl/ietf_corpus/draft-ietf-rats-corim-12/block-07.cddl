@@ -1,0 +1,3 @@
+
+$profile-type-choice /= uri
+$profile-type-choice /= tagged-oid-type

@@ -42,7 +42,7 @@ use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry};
 /// `#[serde(rename = ...)]`, so its JSON key is `comment_doc` while the capture name is
 /// `comment.doc` (`gpui-component/src/highlighter/registry.rs:120` against `:253`). Upstream's own
 /// `default-theme.json` writes `"comment.doc"` there and so never sets it at all. Writing the
-/// working key here, with [`tests::the_serde_key_for_comment_doc_is_not_its_capture_name`] pinning
+/// working key here, with `tests::the_serde_key_for_comment_doc_is_not_its_capture_name` pinning
 /// the quirk, means an upstream fix shows up as a test failure rather than as a silent loss.
 ///
 /// Anything absent from this table is inherited from the default theme.
@@ -120,7 +120,7 @@ fn install(mode: ThemeMode, cx: &mut App) {
 /// fields and assigning a colour to the wrong one is both easy and silent.
 ///
 /// Both conversions are infallible in practice: `SyntaxColors` round-trips through its own serde
-/// impls, and [`PALETTE`] is a literal that [`tests::the_palette_is_valid_json_for_every_key`]
+/// impls, and [`PALETTE`] is a literal that `tests::the_palette_is_valid_json_for_every_key`
 /// covers. A malformed `PALETTE` would panic here at startup, which is the right moment for it.
 fn palette_over(base: &SyntaxColors) -> SyntaxColors {
     let mut merged = serde_json::to_value(base).expect("SyntaxColors serializes");

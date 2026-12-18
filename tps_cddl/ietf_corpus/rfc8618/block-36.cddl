@@ -1,0 +1,11 @@
+RR = {
+    name-index      => uint,          ; Index to a name in the
+                                      ; name-rdata table
+    classtype-index => uint,
+    ? ttl           => uint,
+    ? rdata-index   => uint,          ; Index to RDATA in the
+                                      ; name-rdata table
+}
+; Other map key values already defined above.
+ttl         = 2
+rdata-index = 3

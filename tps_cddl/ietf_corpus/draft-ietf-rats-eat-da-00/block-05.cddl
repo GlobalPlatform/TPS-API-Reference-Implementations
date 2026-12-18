@@ -1,0 +1,52 @@
+
+;
+; What follows is based on SPDM v1.3.2 (DSP0274_1.3.2.pdf)
+;
+
+;
+; Algorithms currently supported by SPDM.
+; See "MeasurementHashAlgo", table 21, page 79.
+;
+hash-algorithm-type /= &(tpm_alg_sha_256: 0)
+hash-algorithm-type /= &(tpm_alg_sha_384: 2)
+hash-algorithm-type /= &(tpm_alg_sha_512: 4)
+hash-algorithm-type /= &(tpm_alg_sha3_256: 8)
+hash-algorithm-type /= &(tpm_alg_sha3_384: 16)
+hash-algorithm-type /= &(tpm_alg_sha3_512: 32)
+hash-algorithm-type /= &(tpm_alg_sm3_256: 64)
+
+;
+; See signature generation and verification algorithms for
+; CHALLENGE_AUTH message on page 108.
+;
+; M1 is _one_ of the following:
+;
+; M1 /= GET_VERSION , GET_CAPABILITIES , NEGOTIATE_ALGORITHMS , GET_DIGESTS , GET_CERTIFICATE , CHALLENGE (A1, B1, C1)
+; M1 /= GET_VERSION , GET_CAPABILITIES , NEGOTIATE_ALGORITHMS , GET_DIGESTS , CHALLENGE (A1, B3, C1)
+; M1 /= GET_VERSION , GET_CAPABILITIES , NEGOTIATE_ALGORITHMS , GET_CERTIFICATE , CHALLENGE (A1, B4, C1)
+; M1 /= GET_VERSION , GET_CAPABILITIES , NEGOTIATE_ALGORITHMS , CHALLENGE (A1, B2, C1)
+; M1 /= GET_DIGESTS , GET_CERTIFICATE , CHALLENGE (A2, B1, C1)
+; M1 /= GET_DIGESTS , CHALLENGE (A2, B3, C1)
+; M1 /= GET_CERTIFICATE , CHALLENGE (A2, B4, C1)
+; M1 /= CHALLENGE (A2, B2, C1)
+;
+; See signature generation and verification algorithms for
+; MEASUREMENTS messages on page 126.
+;
+; L1 = Concatenate(VCA, GET_MEASUREMENTS_REQUEST1,
+;               MEASUREMENTS_RESPONSE1, ...,
+;               GET_MEASUREMENTS_REQUESTn-1,
+;               MEASUREMENTS_RESPONSEn-1,
+;               GET_MEASUREMENTS_REQUESTn, MEASUREMENTS_RESPONSEn)
+;
+spdm-signature = {
+   &(slot: 1) => 0..7, ; Slot of the certificate chain used to
+                       ; authenticate the measurement.  Default
+                       ; should be 0.
+   &(requester-nonce: 2) => bytes .size 32,
+   &(responder-nonce: 3) => bytes .size 32,
+   &(combined-spdm-prefix: 4) => bytes .size 100,
+   &(IL1: 5) => bytes, ; M1 or L1 (see comment above)
+   &(base-hash-algo: 6) => hash-algorithm-type,
+   &(signature: 7) => bytes
+}

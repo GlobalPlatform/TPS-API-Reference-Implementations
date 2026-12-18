@@ -1,0 +1,11 @@
+
+ccf-leaf = [
+  ; Byte string of size HASH_SIZE(32)
+  internal-transaction-hash: bstr .size 32
+
+  ; Text string of at most 1024 bytes
+  internal-evidence: tstr .size (1..1024)
+
+  ; Byte string of size HASH_SIZE(32)
+  data-hash: bstr .size 32
+]

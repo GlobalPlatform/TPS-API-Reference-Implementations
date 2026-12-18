@@ -15,7 +15,7 @@ The `rot13_connector` crate provides a minimal example of how to implement a
 TPS connector. The implementation should work for connectors implemented both
 as statically loadable libraries and as dynamically loaded libraries.
 
-The connector API requires exports a single function:
+The connector API requires a single exported function:
 
 ```rust
 pub unsafe extern "C" fn TPSC_GetConnectorAPI() -> *const Connector {}
@@ -102,7 +102,9 @@ instances. Each `ServiceIdentifier` needs to define the following fields:
 ## Platform requirements
 
 The implementation does not require the standard library, except when compiled
-for test.
+for test. `lib.rs` does `extern crate core as std` in the `no_std` case, so a
+`use std::...` path in this crate resolves to `core` there and the source needs
+no `cfg` on each import — do not read those paths as a dependency on `std`.
 
 This implementation is intended to run on constrained devices (bare-metal or
 RTOS-based) which may not have rich synchronization and threading APIs. The
@@ -115,11 +117,19 @@ unpredictable values of `session_id` has some security benefit, but it may
 be acceptable to replace this with something simpler on some platforms. There
 is in any case no expectation of cryptographic quality randomness here.
 
+That generator is `getrandom`, which on a bare-metal target has no entropy
+source of its own. Supplying one is the final binary's job, not a feature of
+this crate: build it with `RUSTFLAGS='--cfg getrandom_backend="custom"'` and
+define `__getrandom_v03_custom` as described in the comment in `Cargo.toml`.
+(The symbol keeps the `v03` name in `getrandom` 0.4.)
 ## Known Limitations
 
 This implementation is unlikely to be well-suited to interactions with
 complex Secure Components supporting dynamic installation and update of
 services.
 
-Currently the implementation of `execute_transaction` does not support
-session handling, which prevents use with multi-service cases. 
+`execute_transaction` does validate its `session_id` against the active
+session, returning `BadState` if it does not match. What it does not support is
+more than one session at a time: `SESSION_INFO` is a single `AtomicU32`, so
+there is one live session per connector instance and therefore no multi-service
+use.

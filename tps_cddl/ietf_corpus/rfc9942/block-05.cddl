@@ -1,0 +1,13 @@
+
+consistency-proof-content = [
+
+    ; older Merkle Tree size
+    tree-size-1: uint
+
+    ; newer Merkle Tree size
+    tree-size-2: uint
+
+    ; path from older Merkle Tree to newer Merkle Tree
+    consistency-path: [ + bstr ]
+
+]

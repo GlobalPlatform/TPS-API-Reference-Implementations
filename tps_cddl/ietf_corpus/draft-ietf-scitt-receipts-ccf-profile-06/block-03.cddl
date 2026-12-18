@@ -1,0 +1,9 @@
+
+ccf-consistency-proof = bstr .cbor {
+  ; Root of the largest complete subtree containing
+  ; the last transaction of the older tree
+  &(anchor: 1) => bstr .size 32
+
+  ; Siblings from the anchor to the newer root
+  &(path: 2) => [+ ccf-proof-element]
+}

@@ -1,0 +1,9 @@
+
+mac-addr-type-choice = eui48-addr-type / eui64-addr-type
+eui48-addr-type = bytes .size 6
+eui64-addr-type = bytes .size 8
+
+;# import rfc9164 as cbor-ip
+
+ip-addr-type-choice /= cbor-ip.ipv4-address
+ip-addr-type-choice /= cbor-ip.ipv6-address

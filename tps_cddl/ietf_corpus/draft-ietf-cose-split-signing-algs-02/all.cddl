@@ -1,0 +1,13 @@
+
+COSE_Sign_Args = {
+    3 ^ => tstr / int,  ; alg
+    * label => values,
+}
+
+
+example = {
+  3: -303,    ; alg: Ed25519ph-split (registration pending)
+
+              ; Ed25519ph context (byte string of 0 to 255 octets)
+  -1: 'Split Signing Algorithms for COSE',
+}

@@ -1,0 +1,23 @@
+;***************************************************************************************************
+; Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries
+; SPDX-License-Identifier: MIT
+;**************************************************************************************************/
+; The schema behind `tests/generated/mod.rs`, which the ordinary test build
+; compiles. Chosen to cover what used to be broken:
+;
+;   - integer member keys, which were silently dropped (so the struct was empty)
+;   - keys declared out of canonical order, which the encoder must reorder
+;   - an optional member, which must not disturb that order
+;   - a text key alongside integer keys, which sorts after all of them
+;   - a `[* tstr]` member, which degrades to an opaque item and so needs the
+;     encoder side of the pass-through path to exist at all
+
+Report = {
+  3 => tstr,
+  1 => uint,
+  "note" => tstr,
+  2 => [* tstr],
+  ? -1 => bool
+}
+
+Pair = [uint, uint]

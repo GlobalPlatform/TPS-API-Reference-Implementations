@@ -1,0 +1,12 @@
+
+inclusion-proof-content = [
+
+    ; tree size at current Merkle Tree root
+    tree-size: uint
+
+    ; index of leaf in tree
+    leaf-index: uint
+
+    ; path from leaf to current Merkle Tree root
+    inclusion-path: [ + bstr ]
+]

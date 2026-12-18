@@ -1,0 +1,6 @@
+
+tunnel-7807 = {
+  ? &(type: 0) => ~uri
+  ? &(status: 1) => 0..999
+  * text => any
+}

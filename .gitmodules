@@ -1,0 +1,12 @@
+[submodule "tps_cose/tests/Examples"]
+	path = tps_cose/tests/Examples
+	url = https://github.com/cose-wg/Examples.git
+[submodule "tock/third_party/tock"]
+	path = tock/third_party/tock
+	url = https://github.com/tock/tock.git
+[submodule "tock/third_party/libtock-rs"]
+	path = tock/third_party/libtock-rs
+	url = https://github.com/tock/libtock-rs.git
+[submodule "tock/third_party/elf2tab"]
+	path = tock/third_party/elf2tab
+	url = https://github.com/tock/elf2tab.git

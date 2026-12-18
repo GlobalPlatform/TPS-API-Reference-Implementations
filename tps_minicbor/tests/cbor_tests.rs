@@ -6,7 +6,8 @@ mod support;
 
 use support::{Sample, decode_all};
 use tps_minicbor::{
-    Decode, DecodeError, Decoder, EncodeError, EncodeItem, Encoder, Item, Sizer, encode,
+    Decode, DecodeError, Decoder, EncodeError, EncodeItem, Encoder, Item, Major, Sizer, encode,
+    encoded_len,
 };
 
 #[test]
@@ -990,4 +991,590 @@ fn decode_moderately_nested_tags_within_limit_succeeds() {
     data.push(0x00);
     let mut dec = Decoder::new(&data);
     assert!(dec.next().is_ok());
+}
+
+/***************************************************************************************************
+ * Pass-through re-encoding of the decoder's view types
+ **************************************************************************************************/
+// The decoder's `Item`, `Array`, `Map` and `TaggedItem` can be handed straight
+// back to an encoder, which is what a generated codec needs for anything its
+// schema does not model. A non-deterministic encoder copies the borrowed bytes,
+// so the round trip is byte exact.
+
+// Decode one item from `input` and re-encode it, returning the bytes written.
+fn passthrough(input: &[u8]) -> Vec<u8> {
+    let mut dec = Decoder::new(input);
+    let item = dec.decode().expect("decode");
+    let mut buf = std::vec![0u8; input.len() + 16];
+    let len = encode(&item, &mut buf).expect("re-encode");
+    buf.truncate(len);
+    buf
+}
+
+#[test]
+fn passthrough_scalars_round_trip_byte_exactly() {
+    for input in [
+        &[0x01u8][..],                 // 1
+        &[0x20][..],                   // -1
+        &[0x43, 0x01, 0x02, 0x03][..], // h'010203'
+        &[0x63, 0x66, 0x6f, 0x6f][..], // "foo"
+        &[0xf4][..],                   // false
+        &[0xf5][..],                   // true
+        &[0xf6][..],                   // null
+        &[0xf7][..],                   // undefined
+        &[0xf0][..],                   // simple(16)
+        &[0xf8, 0xff][..],             // simple(255)
+    ] {
+        assert_eq!(passthrough(input), input, "round trip of {input:02x?}");
+    }
+}
+
+#[test]
+fn passthrough_array_round_trips_byte_exactly() {
+    // [1, [2, 3], "x"]
+    let input = [0x83, 0x01, 0x82, 0x02, 0x03, 0x61, 0x78];
+    assert_eq!(passthrough(&input), input);
+}
+
+#[test]
+fn passthrough_map_round_trips_byte_exactly() {
+    // {1: "a", "b": [2]} -- already in canonical key order.
+    let input = [0xa2, 0x01, 0x61, 0x61, 0x61, 0x62, 0x81, 0x02];
+    assert_eq!(passthrough(&input), input);
+}
+
+#[test]
+fn passthrough_tag_round_trips_byte_exactly() {
+    // 1(1363896240), the RFC 8949 epoch-time example.
+    let input = [0xc1, 0x1a, 0x51, 0x4b, 0x67, 0xb0];
+    assert_eq!(passthrough(&input), input);
+}
+
+#[test]
+fn passthrough_nested_container_round_trips_byte_exactly() {
+    // {"a": 24({"b": [1, 2]})} -- a map inside a tag inside a map.
+    let input = [
+        0xa1, 0x61, 0x61, 0xd8, 0x18, 0xa1, 0x61, 0x62, 0x82, 0x01, 0x02,
+    ];
+    assert_eq!(passthrough(&input), input);
+}
+
+#[test]
+fn passthrough_size_is_exact_when_copying() {
+    // On the copying path the sizing pass must agree exactly with the encode,
+    // so that a two-pass caller allocates neither too little nor too much.
+    let input = [0x83, 0x01, 0x82, 0x02, 0x03, 0x61, 0x78];
+    let mut dec = Decoder::new(&input);
+    let item = dec.decode().expect("decode");
+    assert_eq!(encoded_len(&item).expect("size"), input.len());
+}
+
+#[test]
+fn passthrough_views_encode_directly() {
+    // The view types implement EncodeItem themselves, not only via Item.
+    let array = [0x82, 0x01, 0x02];
+    let mut dec = Decoder::new(&array);
+    let Item::Array(view) = dec.decode().expect("decode") else {
+        panic!("expected an array");
+    };
+    let mut buf = [0u8; 8];
+    let len = encode(&view, &mut buf).expect("encode");
+    assert_eq!(&buf[..len], &array);
+
+    let map = [0xa1, 0x01, 0x02];
+    let mut dec = Decoder::new(&map);
+    let Item::Map(view) = dec.decode().expect("decode") else {
+        panic!("expected a map");
+    };
+    let len = encode(&view, &mut buf).expect("encode");
+    assert_eq!(&buf[..len], &map);
+
+    let tagged = [0xc1, 0x01];
+    let mut dec = Decoder::new(&tagged);
+    let Item::Tag(view) = dec.decode().expect("decode") else {
+        panic!("expected a tag");
+    };
+    let len = encode(&view, &mut buf).expect("encode");
+    assert_eq!(&buf[..len], &tagged);
+}
+
+#[test]
+fn passthrough_copies_non_preferred_headers_verbatim() {
+    // 0x1801 is 1 written in a two-byte header: accepted on decode, and the
+    // copying path reproduces it rather than normalising it.
+    let input = [0x81, 0x18, 0x01];
+    assert_eq!(passthrough(&input), input);
+}
+
+#[test]
+fn passthrough_rejects_invalid_utf8_in_a_skipped_text_string() {
+    // 0x80 is not valid UTF-8. Skipping the array's contents on decode does not
+    // check the text string, so the defect only surfaces when the subtree is
+    // walked again to be re-encoded.
+    let input = [0x81, 0x61, 0x80];
+    let mut dec = Decoder::new(&input);
+    let Item::Array(view) = dec.decode().expect("decode") else {
+        panic!("expected an array");
+    };
+    // The copying path never looks inside, so it succeeds.
+    let mut buf = [0u8; 8];
+    assert!(encode(&view, &mut buf).is_ok());
+    // Walking it does look inside, and reports what was wrong.
+    let err = view
+        .iter()
+        .next()
+        .expect("one item")
+        .expect_err("invalid utf-8");
+    assert_eq!(err, DecodeError::InvalidUtf8);
+}
+
+/***************************************************************************************************
+ * Pass-through re-encoding under a deterministic encoder
+ **************************************************************************************************/
+// A deterministic encoder cannot copy a subtree's bytes, because map entries are
+// sorted when the map is closed and a copied map is never opened by this
+// encoder. It re-encodes structurally instead, so sorting reaches every nesting
+// level including inside a passed-through subtree.
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn deterministic_passthrough_sorts_a_top_level_map() {
+    // {"b": 2, "a": 1} decoded, then re-encoded deterministically.
+    let input = [0xa2, 0x61, 0x62, 0x02, 0x61, 0x61, 0x01];
+    let mut dec = Decoder::new(&input);
+    let item = dec.decode().expect("decode");
+    let mut buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    let len = tps_minicbor::encode_deterministic(&item, &mut buf, &mut scratch).expect("re-encode");
+    assert_eq!(&buf[..len], &[0xa2, 0x61, 0x61, 0x01, 0x61, 0x62, 0x02]);
+}
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn deterministic_passthrough_sorts_a_nested_map() {
+    // {"k": {"b": 2, "a": 1}}: the inner map is reached only by walking the
+    // outer one, which is the case a byte copy would miss.
+    let input = [0xa1, 0x61, 0x6b, 0xa2, 0x61, 0x62, 0x02, 0x61, 0x61, 0x01];
+    let mut dec = Decoder::new(&input);
+    let item = dec.decode().expect("decode");
+    let mut buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    let len = tps_minicbor::encode_deterministic(&item, &mut buf, &mut scratch).expect("re-encode");
+    assert_eq!(
+        &buf[..len],
+        &[0xa1, 0x61, 0x6b, 0xa2, 0x61, 0x61, 0x01, 0x61, 0x62, 0x02]
+    );
+}
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn deterministic_passthrough_sorts_a_map_inside_an_array_inside_a_tag() {
+    // 24([{"b": 2, "a": 1}]): sorting has to reach through two container levels
+    // and a tag.
+    let input = [0xd8, 0x18, 0x81, 0xa2, 0x61, 0x62, 0x02, 0x61, 0x61, 0x01];
+    let mut dec = Decoder::new(&input);
+    let item = dec.decode().expect("decode");
+    let mut buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    let len = tps_minicbor::encode_deterministic(&item, &mut buf, &mut scratch).expect("re-encode");
+    assert_eq!(
+        &buf[..len],
+        &[0xd8, 0x18, 0x81, 0xa2, 0x61, 0x61, 0x01, 0x61, 0x62, 0x02]
+    );
+}
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn deterministic_passthrough_rejects_duplicate_keys_the_decoder_accepted() {
+    // RFC 8949 section 5.6 makes duplicate map keys invalid, but this decoder
+    // does not check for them, so {"a": 1, "a": 2} decodes. Re-encoding it
+    // deterministically does check, and refuses.
+    let input = [0xa2, 0x61, 0x61, 0x01, 0x61, 0x61, 0x02];
+    let mut dec = Decoder::new(&input);
+    let item = dec.decode().expect("decode");
+    let mut buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    assert_eq!(
+        tps_minicbor::encode_deterministic(&item, &mut buf, &mut scratch),
+        Err(EncodeError::DuplicateKey)
+    );
+}
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn deterministic_passthrough_normalises_non_preferred_headers() {
+    // [0x18, 0x01] is 1 in a two-byte header. A deterministic encoder must emit
+    // preferred serialization, so the output is shorter than the input and
+    // shorter than the size pass predicted. That is permitted; only an
+    // under-count would not be.
+    let input = [0x81, 0x18, 0x01];
+    let mut dec = Decoder::new(&input);
+    let item = dec.decode().expect("decode");
+    let planned = encoded_len(&item).expect("size");
+    assert_eq!(planned, input.len());
+    let mut buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    let len = tps_minicbor::encode_deterministic(&item, &mut buf, &mut scratch).expect("re-encode");
+    assert_eq!(&buf[..len], &[0x81, 0x01]);
+    assert!(len < planned);
+}
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn deterministic_passthrough_reports_malformed_borrowed_bytes() {
+    // Invalid UTF-8 inside a text string the original decode only skipped over.
+    // The deterministic path walks the subtree, so it finds it.
+    let input = [0x81, 0x61, 0x80];
+    let mut dec = Decoder::new(&input);
+    let item = dec.decode().expect("decode");
+    let mut buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    assert_eq!(
+        tps_minicbor::encode_deterministic(&item, &mut buf, &mut scratch),
+        Err(EncodeError::MalformedItem(DecodeError::InvalidUtf8))
+    );
+}
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn deterministic_passthrough_fails_cleanly_when_too_deeply_nested() {
+    // Structural re-encoding recurses, bounded by the encoder's frame stack:
+    // a subtree deeper than the encoder's nesting depth reports NestingTooDeep
+    // rather than exhausting the call stack.
+    let input = [0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0x00];
+    let mut dec = Decoder::new(&input);
+    let item = dec.decode().expect("decode");
+    let mut buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    let mut enc = Encoder::<2>::new_deterministic(&mut buf, &mut scratch).expect("encoder");
+    assert_eq!(enc.insert(item).err(), Some(EncodeError::NestingTooDeep));
+}
+
+/***************************************************************************************************
+ * The presorted map fast path
+ *
+ * Zero-cost determinism: when every key is known when the code is written, the
+ * caller emits them in canonical order and the library only has to check. These
+ * tests pin that the check is real, that it needs no scratch buffer, and that it
+ * has none of the limits of the duplicate-key scan it replaces.
+ **************************************************************************************************/
+
+#[test]
+fn presorted_map_accepts_canonical_order_without_scratch() {
+    // A plain encoder: no scratch buffer exists, so no sort is possible. One
+    // comparison per adjacent pair is the entire cost.
+    let mut buf = [0u8; 32];
+    let mut enc = Encoder::<4>::new(&mut buf);
+    let mut map = enc.map_presorted().expect("open");
+    map.insert_key_value("a", 1u8).expect("a");
+    map.insert_key_value("b", 2u8).expect("b");
+    map.insert_key_value("c", 3u8).expect("c");
+    map.end().expect("end");
+    assert_eq!(
+        enc.encoded(),
+        &[0xa3, 0x61, 0x61, 0x01, 0x61, 0x62, 0x02, 0x61, 0x63, 0x03]
+    );
+}
+
+#[test]
+fn presorted_map_rejects_keys_out_of_order() {
+    let mut buf = [0u8; 32];
+    let mut enc = Encoder::<4>::new(&mut buf);
+    let mut map = enc.map_presorted().expect("open");
+    map.insert_key_value("b", 1u8).expect("b");
+    map.insert_key_value("a", 2u8).expect("a");
+    assert_eq!(map.end(), Err(EncodeError::KeysNotSorted));
+}
+
+#[test]
+fn presorted_map_rejects_duplicate_keys() {
+    // Canonical order is strict, so the same comparison that finds disorder
+    // finds duplicates.
+    let mut buf = [0u8; 32];
+    let mut enc = Encoder::<4>::new(&mut buf);
+    let mut map = enc.map_presorted().expect("open");
+    map.insert_key_value("a", 1u8).expect("first");
+    map.insert_key_value("a", 2u8).expect("second");
+    assert_eq!(map.end(), Err(EncodeError::DuplicateKey));
+}
+
+#[test]
+fn presorted_map_with_len_still_checks_the_pair_count() {
+    let mut buf = [0u8; 32];
+    let mut enc = Encoder::<4>::new(&mut buf);
+    let mut map = enc.map_with_len_presorted(2).expect("open");
+    map.insert_key_value("a", 1u8).expect("a");
+    assert_eq!(map.end(), Err(EncodeError::InvalidValue));
+}
+
+#[test]
+fn presorted_map_orders_by_encoded_bytes_not_by_text() {
+    // RFC 8949 section 4.2.1 compares the encoded key bytes, so the header byte
+    // leads: "z" (0x61 0x7a) precedes "aa" (0x62 0x61 0x61) even though text
+    // order is the other way round. A generator sorting its literal keys has to
+    // sort the encodings, not the strings.
+    let mut buf = [0u8; 32];
+    let mut enc = Encoder::<4>::new(&mut buf);
+    let mut map = enc.map_presorted().expect("open");
+    map.insert_key_value("z", 1u8).expect("z");
+    map.insert_key_value("aa", 2u8).expect("aa");
+    map.end().expect("end");
+    assert_eq!(
+        enc.encoded(),
+        &[0xa2, 0x61, 0x7a, 0x01, 0x62, 0x61, 0x61, 0x02]
+    );
+}
+
+#[test]
+fn presorted_map_rejects_text_order_that_is_not_canonical_order() {
+    let mut buf = [0u8; 32];
+    let mut enc = Encoder::<4>::new(&mut buf);
+    let mut map = enc.map_presorted().expect("open");
+    map.insert_key_value("aa", 1u8).expect("aa");
+    map.insert_key_value("z", 2u8).expect("z");
+    assert_eq!(map.end(), Err(EncodeError::KeysNotSorted));
+}
+
+#[test]
+fn presorted_map_accepts_a_map_larger_than_the_duplicate_key_cap() {
+    // Integer keys 0..=64: the one-byte encodings 0x00..=0x17 precede the
+    // two-byte 0x18 0x18..=0x18 0x40, so numeric order is canonical order here.
+    let mut buf = [0u8; 256];
+    let mut enc = Encoder::<4>::new(&mut buf);
+    let mut map = enc.map_with_len_presorted(65).expect("open");
+    for key in 0u8..65 {
+        map.insert_key_value(key, 0u8).expect("pair");
+    }
+    map.end().expect("end");
+    assert_eq!(enc.encoded().len(), 2 + 24 * 2 + 41 * 3);
+    assert_eq!(&enc.encoded()[..4], &[0xb8, 0x41, 0x00, 0x00]);
+}
+
+#[test]
+fn presorted_map_checks_past_the_duplicate_key_cap() {
+    // `check_duplicate_keys` is quadratic and gives up above 64 entries. The
+    // linear order check has no such cap, so a duplicate in the 65th pair is
+    // still caught.
+    let mut buf = [0u8; 256];
+    let mut enc = Encoder::<4>::new(&mut buf);
+    let mut map = enc.map_presorted().expect("open");
+    for key in 0u8..64 {
+        map.insert_key_value(key, 0u8).expect("pair");
+    }
+    map.insert_key_value(63u8, 0u8).expect("duplicate pair");
+    assert_eq!(map.end(), Err(EncodeError::DuplicateKey));
+}
+
+/// A stand-in for a generated codec for a map with literal keys: it receives an
+/// `Encoder` rather than a builder, which is how generated code reaches the
+/// presorted entry point at any nesting depth.
+struct PresortedInner;
+
+impl EncodeItem for PresortedInner {
+    fn size(&self, s: &mut Sizer) -> Result<(), EncodeError> {
+        s.map_len(2)?;
+        s.text("a")?;
+        s.uint(1)?;
+        s.text("b")?;
+        s.uint(2)
+    }
+
+    fn encode<const N: usize>(&self, e: &mut Encoder<'_, N>) -> Result<(), EncodeError> {
+        let mut map = e.map_with_len_presorted(2)?;
+        map.insert_key_value("a", 1u8)?;
+        map.insert_key_value("b", 2u8)?;
+        map.end()
+    }
+}
+
+#[test]
+fn presorted_map_is_reachable_at_depth_through_encode_item() {
+    let mut buf = [0u8; 32];
+    let len = encode(&PresortedInner, &mut buf).expect("encode");
+    assert_eq!(len, encoded_len(&PresortedInner).expect("size"));
+
+    let mut nested = [0u8; 32];
+    let mut enc = Encoder::<4>::new(&mut nested);
+    let mut arr = enc.array_with_len(1).expect("array");
+    arr.insert(PresortedInner).expect("inner");
+    arr.end().expect("end");
+    assert_eq!(
+        enc.encoded(),
+        &[0x81, 0xa2, 0x61, 0x61, 0x01, 0x61, 0x62, 0x02]
+    );
+}
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn presorted_map_verifies_rather_than_sorts_on_a_deterministic_encoder() {
+    // The presorted path is a promise from the caller, so it is checked even
+    // when a sort buffer is available: a generator bug surfaces as an error
+    // instead of being silently repaired.
+    let mut buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    let mut enc = Encoder::<4>::new_deterministic(&mut buf, &mut scratch).expect("encoder");
+    let mut map = enc.map_presorted().expect("open");
+    map.insert_key_value("b", 1u8).expect("b");
+    map.insert_key_value("a", 2u8).expect("a");
+    assert_eq!(map.end(), Err(EncodeError::KeysNotSorted));
+}
+
+#[cfg(feature = "deterministic_encoding")]
+#[test]
+fn presorted_and_sorted_maps_agree_on_canonical_input() {
+    let mut presorted_buf = [0u8; 32];
+    let mut enc = Encoder::<4>::new(&mut presorted_buf);
+    let mut map = enc.map_with_len_presorted(2).expect("open");
+    map.insert_key_value(1u8, "x").expect("1");
+    map.insert_key_value("a", "y").expect("a");
+    map.end().expect("end");
+    let presorted_len = enc.encoded().len();
+
+    let mut sorted_buf = [0u8; 32];
+    let mut scratch = [0u8; 32];
+    let mut enc = Encoder::<4>::new_deterministic(&mut sorted_buf, &mut scratch).expect("encoder");
+    let mut map = enc.map_with_len(2).expect("open");
+    // Deliberately the wrong way round, for the sort to fix.
+    map.insert_key_value("a", "y").expect("a");
+    map.insert_key_value(1u8, "x").expect("1");
+    map.end().expect("end");
+    let sorted_len = enc.encoded().len();
+
+    assert_eq!(presorted_len, sorted_len);
+    assert_eq!(presorted_buf[..presorted_len], sorted_buf[..sorted_len]);
+}
+
+/***************************************************************************************************
+ * The error axis: malformed input versus a schema violation
+ *
+ * The two families of accessor used to disagree about how to report a plain type
+ * mismatch -- `TryFrom<Item>` said `UnexpectedItem`, the typed accessors said
+ * `InvalidAdditionalInfo`, the variant that means the header itself was broken.
+ * These tests pin that they now agree, and that they agree on the right thing.
+ **************************************************************************************************/
+
+#[test]
+fn typed_accessor_reports_a_mismatch_with_both_major_types() {
+    let data = [0x61, 0x61]; // "a"
+    let mut dec = Decoder::new(&data);
+    assert_eq!(
+        dec.uint(),
+        Err(DecodeError::TypeMismatch {
+            expected: Major::Unsigned,
+            found: Major::Text,
+        })
+    );
+}
+
+#[test]
+fn every_accessor_family_reports_the_same_mismatch() {
+    // One input, four routes to the same conclusion: the typed accessor, the
+    // `next_*` wrapper, the `Decode` impl and `TryFrom<Item>`.
+    let data = [0x61, 0x61]; // "a"
+    let expected = Err(DecodeError::TypeMismatch {
+        expected: Major::Unsigned,
+        found: Major::Text,
+    });
+
+    assert_eq!(Decoder::new(&data).uint(), expected);
+    assert_eq!(Decoder::new(&data).next_uint(), expected);
+    assert_eq!(Decoder::new(&data).decode_item::<u64>(), expected);
+    assert_eq!(u64::try_from(Item::Text("a")), expected);
+}
+
+#[test]
+fn mismatch_within_major_type_seven_is_unexpected_item() {
+    // false, null, undefined, the simple values and the floats share major type
+    // 7, so there is no major type to report and the finer-grained variant is
+    // the only honest answer.
+    let undefined = [0xf7];
+    assert_eq!(
+        Decoder::new(&undefined).null(),
+        Err(DecodeError::UnexpectedItem)
+    );
+    assert_eq!(
+        Decoder::new(&undefined).bool(),
+        Err(DecodeError::UnexpectedItem)
+    );
+    let null = [0xf6];
+    assert_eq!(
+        Decoder::new(&null).next_undefined(),
+        Err(DecodeError::UnexpectedItem)
+    );
+    assert_eq!(
+        Decoder::new(&null).next_simple(),
+        Err(DecodeError::UnexpectedItem)
+    );
+}
+
+#[test]
+fn a_major_type_seven_accessor_still_reports_a_real_type_mismatch() {
+    let data = [0x01];
+    assert_eq!(
+        Decoder::new(&data).null(),
+        Err(DecodeError::TypeMismatch {
+            expected: Major::Simple,
+            found: Major::Unsigned,
+        })
+    );
+    assert_eq!(
+        Decoder::new(&data).bool(),
+        Err(DecodeError::TypeMismatch {
+            expected: Major::Simple,
+            found: Major::Unsigned,
+        })
+    );
+}
+
+#[test]
+fn malformed_additional_info_is_still_reported_as_malformed() {
+    // The point of the new variants is that this one stops being overloaded:
+    // additional info 28 is reserved, so the input is not CBOR at all.
+    let data = [0x1c];
+    assert_eq!(
+        Decoder::new(&data).uint(),
+        Err(DecodeError::InvalidAdditionalInfo)
+    );
+}
+
+#[test]
+fn a_negative_too_large_for_i64_is_out_of_range() {
+    // Well-formed CBOR this crate's representation cannot hold. `neg_int` always
+    // said so; `next` and `next_int` used to call it malformed.
+    let data = [0x3b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+    assert_eq!(Decoder::new(&data).neg_int(), Err(DecodeError::OutOfRange));
+    assert_eq!(Decoder::new(&data).next_int(), Err(DecodeError::OutOfRange));
+    assert_eq!(
+        Decoder::new(&data).next().err(),
+        Some(DecodeError::OutOfRange)
+    );
+}
+
+#[test]
+fn item_mismatch_picks_the_variant_from_the_major_types() {
+    assert_eq!(
+        Item::Bytes(&[1]).mismatch(Major::Text),
+        DecodeError::TypeMismatch {
+            expected: Major::Text,
+            found: Major::Bytes,
+        }
+    );
+    assert_eq!(
+        Item::Bool(true).mismatch(Major::Simple),
+        DecodeError::UnexpectedItem
+    );
+    assert_eq!(
+        Item::Tag(Decoder::new(&[0xc1, 0x01]).next_tag().unwrap()).major(),
+        Major::Tag
+    );
+}
+
+#[test]
+fn a_mismatch_message_names_both_major_types() {
+    let err = DecodeError::TypeMismatch {
+        expected: Major::Map,
+        found: Major::Array,
+    };
+    assert_eq!(err.to_string(), "expected map, found array");
+    assert_eq!(Major::Simple.name(), "simple or float value");
 }

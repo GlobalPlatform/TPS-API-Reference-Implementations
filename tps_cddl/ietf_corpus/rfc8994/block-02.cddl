@@ -1,0 +1,17 @@
+
+flood-message = [M_FLOOD, session-id, initiator, ttl,
+                 +[objective, (locator-option / [])]]
+
+objective = ["AN_ACP", objective-flags, loop-count,
+                                       objective-value]
+
+objective-flags = sync-only ; as in [RFC8990]
+sync-only =  4    ; M_FLOOD only requires synchronization
+loop-count = 1    ; limit to link-local operation
+
+objective-value = method-name / [ method, *extension ]
+method = method-name / [ method-name, *method-param ]
+method-name = "IKEv2" / "DTLS" / id
+extension = any
+method-param = any
+id = text .regexp "[A-Za-z@_$]([-.]*[A-Za-z0-9@_$])*"

@@ -1,0 +1,4 @@
+bstr = #2
+bytes = bstr
+tstr = #3
+text = tstr

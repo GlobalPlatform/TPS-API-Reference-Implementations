@@ -1,0 +1,3 @@
+my-embedded-cbor-seq = bytes .cborseq my-array
+my-array = [* my-element]
+my-element = my-foo / my-bar

@@ -1,0 +1,7 @@
+
+;# import rfc9393 as coswid
+
+coswid-triple-record = [
+  environment-map
+  [ + coswid.tag-id ]
+]

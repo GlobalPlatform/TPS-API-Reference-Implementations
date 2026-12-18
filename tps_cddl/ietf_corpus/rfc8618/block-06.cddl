@@ -1,0 +1,26 @@
+StorageParameters = {
+    ticks-per-second             => uint,
+    max-block-items              => uint,
+    storage-hints                => StorageHints,
+    opcodes                      => [+ OpcodeRange],
+    rr-types                     => [+ RRTypeRange],
+    ? storage-flags              => StorageFlags,
+    ? client-address-prefix-ipv4 => IPv4PrefixLength,
+    ? client-address-prefix-ipv6 => IPv6PrefixLength,
+    ? server-address-prefix-ipv4 => IPv4PrefixLength,
+    ? server-address-prefix-ipv6 => IPv6PrefixLength,
+    ? sampling-method            => tstr,
+    ? anonymization-method       => tstr,
+}
+ticks-per-second           = 0
+max-block-items            = 1
+storage-hints              = 2
+opcodes                    = 3
+rr-types                   = 4
+storage-flags              = 5
+client-address-prefix-ipv4 = 6
+client-address-prefix-ipv6 = 7
+server-address-prefix-ipv4 = 8
+server-address-prefix-ipv6 = 9
+sampling-method            = 10
+anonymization-method       = 11
