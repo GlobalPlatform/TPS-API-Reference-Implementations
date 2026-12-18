@@ -4,8 +4,15 @@
  **************************************************************************************************/
 //! The tree-sitter grammars the frontends highlight with.
 //!
-//! One list of languages, so the IDE, the TUI and `tps_ts_highlight_tool` cannot disagree about
-//! which grammars exist, what they are called or which files they apply to.
+//! One list of languages, so that consumers of it cannot disagree about which grammars exist,
+//! what they are called or which files they apply to.
+//!
+//! **One consumer, not three.** This paragraph used to name "the IDE, the TUI and
+//! `tps_ts_highlight_tool`", which overstated it: only `tps_cbor_ide` reads this module
+//! (`src/languages.rs` iterates [`ALL`]). `tps_cbor_tui` depends on this crate but builds its own
+//! `HighlightConfiguration` in `src/highlight/`, and `tps_ts_highlight_tool` does not depend on
+//! this crate at all -- it names `tree_sitter_cddl::LANGUAGE` and `HIGHLIGHTS_QUERY` directly.
+//! Adding a grammar here therefore reaches the IDE automatically and the other two not at all.
 //!
 //! # Why this module takes no `tree-sitter` dependency
 //!
@@ -15,11 +22,11 @@
 //! newtype over a C function pointer and nothing else.
 //!
 //! That indirection is load-bearing here. `tps_cbor_ide` builds against gpui-component's
-//! `tree-sitter 0.26`, while `tps_cbor_tui` and `tps_ts_highlight_tool` use `0.27`, and the
-//! `tree-sitter` crate carries `links = "tree-sitter"`, so no single Cargo resolution may contain
-//! both. Because this module names only `LanguageFn`, both sides can depend on it and convert with
-//! `.into()` at the call site against their own `tree-sitter`. See the `[workspace]` comment in
-//! `tps_cbor_ide/Cargo.toml`.
+//! `tree-sitter 0.26.13`, while the root workspace -- `tps_cbor_tui` and `tps_ts_highlight_tool`
+//! -- is on `0.27.1`, and the `tree-sitter` crate carries `links = "tree-sitter"`, so no single
+//! Cargo resolution may contain both. Because this module names only `LanguageFn`, either side
+//! *can* depend on it and convert with `.into()` at the call site against its own `tree-sitter`;
+//! today only the IDE does. See the `[workspace]` comment in `tps_cbor_ide/Cargo.toml`.
 //!
 //! # Highlight queries are used verbatim
 //!
@@ -27,7 +34,8 @@
 //! queries use nvim-treesitter capture conventions (`@type.parameter`, `@keyword.operator`,
 //! `@constant.builtin`); a consumer whose theme does not know a name is expected to fall back by
 //! stripping to the prefix, which is what GPUI's `SyntaxColors` does. Rewriting the queries per
-//! frontend is exactly the drift this crate exists to prevent.
+//! frontend is exactly the drift this crate exists to prevent -- for the frontends that read it,
+//! which is currently the IDE alone.
 
 use tree_sitter_language::LanguageFn;
 

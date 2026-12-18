@@ -11,7 +11,7 @@
 //! # Forward compatibility
 //!
 //! [`Settings::load`] never fails on an unreadable or malformed file: it reports the problem as a
-//! [`Diagnostic`](crate::Diagnostic) alongside the defaults. Losing a window size is not worth
+//! [`Diagnostic`] alongside the defaults. Losing a window size is not worth
 //! refusing to start, and a user who hand-edits the file deserves to be told what is wrong rather
 //! than to have their file silently replaced. Unknown keys are preserved on load and written back
 //! on save, so a newer version's settings survive a round trip through an older one.

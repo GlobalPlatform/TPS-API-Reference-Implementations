@@ -19,6 +19,7 @@
 //! | [`diag`] | [`Diagnostic`], a ranged, file-attributed message |
 //! | [`convert`] | CBOR ↔ EDN conversion and hex dumping |
 //! | [`spans`] | [`SpanMap`]: CBOR byte range → EDN text range |
+//! | [`outline`] | [`Outline`]: a CBOR document pruned to a budget, for a caller that cannot afford the whole EDN |
 //! | [`cddl`] | Validation, module resolution, the AST view, and the validation tracer |
 //! | [`cose`] | Sign/verify/encrypt/decrypt and key generation |
 //! | [`keystore`] | On-disk COSE key store |
@@ -34,10 +35,12 @@ pub mod doc;
 pub mod error;
 pub mod highlight;
 pub mod keystore;
+pub mod outline;
 pub mod settings;
 pub mod spans;
 
 pub use diag::{Diagnostic, Severity, Source};
 pub use doc::{CborDoc, CddlDocSet, CoseDoc, EdnDoc, Meta, TextDoc, Workspace};
 pub use error::{CoreError, Result};
+pub use outline::{Budget, Outline};
 pub use spans::SpanMap;

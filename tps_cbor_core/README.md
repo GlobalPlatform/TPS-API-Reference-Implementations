@@ -1,12 +1,14 @@
 # tps_cbor_core
 
-The frontend-agnostic domain layer shared by `tps_cbor_ide` (GPUI) and `tps_cbor_tui`
-(ratatui): the document model, CBOR ↔ EDN conversion, the span machinery that links a CBOR byte
-range to its rendered EDN text, CDDL validation and tracing, COSE operations, key generation and
-the key store.
+The frontend-agnostic domain layer shared by `tps_cbor_ide` (GPUI), `tps_cbor_tui` (ratatui) and
+`tps_cbor_mcp` (JSON-RPC over stdio): the document model, CBOR ↔ EDN conversion, the span
+machinery that links a CBOR byte range to its rendered EDN text, CDDL validation and tracing, COSE
+operations, key generation and the key store.
 
-The point of it is that there is **one** tested copy of each algorithm, so the two frontends
-cannot drift apart. It exists because the application it replaces had no such layer: the old
+The point of it is that there is **one** tested copy of each algorithm, so the frontends cannot
+drift apart. It was written for the two with a screen; the MCP server arrived third and needed
+nothing new except `outline`, which is the evidence that the layer is actually frontend-agnostic
+rather than merely shared. It exists because the application it replaces had no such layer: the old
 `tps_cbor_gui` Tauri backend held no state at all, so the whole document model lived in React
 `useState`, every CBOR buffer crossed the IPC boundary as a JSON array of numbers, and the
 `tps_cbor_tui` COSE and key-store code was a second, independent implementation of the same
@@ -20,9 +22,10 @@ Built over `tps_minicbor`, `tps_cddl`, `tps_cose`, `tree-sitter-cddl` and `tree-
 ## Not for embedded targets
 
 Unlike most crates here, this one is deliberately exempt from the workspace's `no_std` and
-cross-compilation requirements, on the same basis as `tps_cbor_tui`. It serves developer-facing
-interactive tools only, it is filesystem- and clock-bound throughout, and it is
-`publish = false`. `std` is required and no cross-compilation guarantees are made.
+cross-compilation requirements, on the same basis as `tps_cbor_tui`, `tps_cbor_ide` and
+`tps_cbor_mcp`. It serves developer-facing tools only, it is filesystem- and clock-bound
+throughout, and it is `publish = false`. `std` is required and no cross-compilation guarantees are
+made.
 
 The libraries it wraps remain `no_std`-capable, and nothing here is needed to use them from an
 embedded target.
@@ -40,6 +43,7 @@ embedded target.
 | `keystore` | On-disk COSE key store |
 | `settings` | Persisted settings, as TOML in the platform config directory |
 | `doc` | `Workspace` and the per-kind open documents |
+| `outline` | A structural view of a CBOR document pruned to a caller's `Budget`, for consumers that cannot afford EDN |
 | `highlight` | Re-exports of the tree-sitter grammars and their highlight queries |
 
 ## Design notes
@@ -97,11 +101,25 @@ should not have to.
 newtype the grammar crates expose, and the highlight queries as `&str`. `tree-sitter` itself
 appears in neither the grammars' dependencies nor this crate's. That matters because
 `tree-sitter` declares `links = "tree-sitter"`, so Cargo permits exactly one version per
-resolution: `tps_cbor_ide` is on 0.26 via `gpui-component` and `tps_cbor_tui` is on 0.27, and
-they can share this crate only because it constrains neither.
+resolution: `tps_cbor_ide` is on 0.26.13 via `gpui-component` and the root workspace is on
+0.27.1, and they can share this crate only because it constrains neither. (`tree-sitter-language`
+itself differs across the two lockfiles, 0.1.7 against 0.1.9, which the `LanguageFn` ABI absorbs.)
 
-The `queries/highlights.scm` files are re-exported **unmodified**, so the IDE, the TUI and
-`tps_ts_highlight_tool` cannot drift in what they highlight.
+The `queries/highlights.scm` files are re-exported **unmodified**. What that buys is narrower
+than this section used to claim, which was that "the IDE, the TUI and `tps_ts_highlight_tool`
+cannot drift in what they highlight":
+
+- `tps_cbor_ide` is the one consumer. `src/languages.rs` iterates `highlight::ALL`, so a grammar
+  added here appears there without being named.
+- `tps_cbor_tui` depends on this crate but **not** on this module. `src/highlight/{cddl,edn}.rs`
+  build their own `HighlightConfiguration` against `tree-sitter-edn` directly — its `Cargo.toml`
+  declares that grammar for the purpose.
+- `tps_ts_highlight_tool` does not depend on this crate at all. It reaches
+  `tree_sitter_cddl::LANGUAGE` and `HIGHLIGHTS_QUERY` itself.
+
+So two of the three can still drift, and the module prevents drift only for the frontend that
+uses it. The claim was aspirational — it described what the module is *for*, in the present
+tense, as though the migration had happened.
 
 ## Testing
 
@@ -137,4 +155,13 @@ are surprising and both are asserted here:
 
 ## Status
 
-Phase 1 of `../tps_cbor_ide/PLAN.md`, complete. `tps_cbor_tui` has not yet been migrated onto it.
+Phase 1 of `../tps_cbor_ide/PLAN.md`, complete, and since extended past it — `outline` was added
+for `tps_cbor_mcp`, which is a third consumer and the one with a hard output budget.
+
+`tps_cbor_tui` is **partly** migrated, which this section used to describe as not migrated at all.
+It takes `cddl`, `cose`, `diag` and `keystore` from here, so validation, tracing, the COSE
+operations and the key store are shared. It still has its own CBOR↔EDN conversion (calling
+`tps_minicbor` directly rather than `convert`), its own `Artifact` rather than `doc::Workspace`,
+and its own `highlight/cddl.rs` and `highlight/edn.rs` rather than `highlight` — so the
+capture-to-style table is still duplicated, as `../tps_cbor_tui/PLAN.md`'s deferred list says.
+`spans`, `settings` and `outline` have no TUI consumer.

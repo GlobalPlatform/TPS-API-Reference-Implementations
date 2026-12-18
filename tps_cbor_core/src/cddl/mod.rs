@@ -7,7 +7,7 @@
 //!
 //! The four submodules divide along what the UI asks of them:
 //!
-//! * [`validate`] answers "is this schema well formed?" -- the CDDL tab's `Syntax Check`.
+//! * [`validate`](mod@validate) answers "is this schema well formed?" -- the CDDL tab's `Syntax Check`.
 //! * [`chain`] answers "which file is this error *in*?" -- the inner tab bar and attribution.
 //! * [`ast_tree`] answers "what is in this schema?" -- the right pane's tree view.
 //! * [`trace`] answers "why did this CBOR not match?" -- the `Validate` button and the trace log.

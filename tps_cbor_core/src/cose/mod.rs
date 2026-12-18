@@ -8,18 +8,21 @@
 //! cryptography in [`ops`] goes through `tps_cose` and thence `ring`, whereas [`keygen`] uses the
 //! RustCrypto curve crates because `ring` will not hand back a freshly generated private scalar.
 //! [`artefact`] is neither: it recognises what a byte string *is* and which stored key made it,
-//! which is decoding plus calls into [`ops`].
+//! which is decoding plus calls into [`ops`]. [`describe`](mod@describe) takes it one step further and says what
+//! an artefact *contains*, flattening `tps_cose`'s borrowed views into owned, nameable fields.
 //!
 //! This module itself holds only the small amount of shared vocabulary: [`UnsupportedSign`], which
 //! says *why* an otherwise valid key cannot sign, and the name helpers the UI uses to describe a
 //! key.
 
 pub mod artefact;
+pub mod describe;
 pub mod keygen;
 pub mod ops;
 
 // `artefact::eligible` stays qualified: a bare `eligible` says nothing about what for.
 pub use artefact::{Artefact, Evidence, KeyIdentity, identify, sniff};
+pub use describe::{Described, describe};
 
 use tps_cose::{CoseKey, Curve};
 
@@ -205,6 +208,26 @@ pub fn key_private<'a>(key: &CoseKey<'a>) -> Option<&'a [u8]> {
         CoseKey::Ec2(k) => k.d,
         CoseKey::Okp(k) => k.d,
         CoseKey::Symmetric(k) => Some(k.k),
+    }
+}
+
+/// The COSE_Key map labels whose *values* are private key material, for `key`'s key type.
+///
+/// For withholding secrets from a rendering of the encoded key -- [`crate::outline::outline`]'s
+/// `redact` argument -- where the structure is walked as plain CBOR and [`key_private`] is not
+/// available because nothing has been decoded into a [`CoseKey`].
+///
+/// The label set has to be keyed on the key type, which is the whole reason this is a function and
+/// not a constant: RFC 9053 §7.1 gives Symmetric a `k` at label **-1**, and RFC 9053 §7.1.1 gives
+/// EC2 and OKP a `crv` at that same label -1 with the private `d` at -4. Redacting -1
+/// unconditionally would hide an EC2 key's public curve while a blanket -4 would leave a symmetric
+/// key entirely in the clear.
+pub fn private_labels(key: &CoseKey<'_>) -> &'static [i64] {
+    match key {
+        // d
+        CoseKey::Ec2(_) | CoseKey::Okp(_) => &[-4],
+        // k
+        CoseKey::Symmetric(_) => &[-1],
     }
 }
 

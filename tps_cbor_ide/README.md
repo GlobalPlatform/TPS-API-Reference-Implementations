@@ -33,7 +33,11 @@ span it names, in the file it names, opening that file if it is not already an i
 Like `tps_cbor_core` and `tps_cbor_tui`, this crate is deliberately exempt from the workspace's
 `no_std` and cross-compilation requirements (root `CLAUDE.md`). It is an interactive desktop
 application: it needs `std`, a filesystem, a window system and a GPU. It is `publish = false`, and
-it is the only crate here that needs the MPL-2.0 exceptions in the root `deny.toml`.
+it is the only crate here that needs MPL-2.0 exceptions for code it ships — `option-ext`, which no
+GPUI application can avoid, and `dwrote` on Windows. They are granted in this crate's own
+[`deny.toml`](deny.toml) rather than the root one, because this is a separate Cargo workspace and
+the root configuration never sees this dependency graph. The root's one MPL exception is
+`cbindgen`, which `tps_client_c` pulls in as a build dependency.
 
 Nothing in it is needed to use the libraries it is built on from an embedded target.
 
@@ -152,9 +156,12 @@ cargo deny check licenses
 `CFLAGS=-fno-lto CXXFLAGS=-fno-lto` is needed whenever `ring` compiles: its C symbols fail to link
 under LTO on current toolchains. The same reason is why the release profile has `lto = false`.
 
-**Never run `cargo fmt --all`**, not even from here — it reaches the whole repository and rewrites
-every `.rs` file in it, including crates with CRLF line endings. Plain `cargo fmt` from a crate
-directory is the only safe form.
+**Never run `cargo fmt --all`**, not even from here — it reaches every package in the workspace it
+is run from, so a formatting change meant for one crate arrives as a diff across all of them. Use
+`cargo fmt -p <package>`, or plain `cargo fmt` from a crate directory. The older reason for the
+rule — that it would rewrite every line of the crates committed with CRLF endings — no longer
+applies: the root `.gitattributes` normalises the repository to LF, and every package is clean
+under default rustfmt.
 
 Every test runs with no display and no GPU: the suite is over pure functions — layout arithmetic,
 menu enablement, routing, span mapping, the hex grid's geometry and search — plus gpui-kit's
@@ -187,6 +194,11 @@ header says the same thing.
 
 ## Status
 
-Phase 8 of [`PLAN.md`](PLAN.md), complete. The largest known defect is carried forward there:
-`Validate` runs on the main thread and freezes the window for about 30 seconds on
-`large_uint_array.cbor`.
+Phase 8 of [`PLAN.md`](PLAN.md), complete, plus the standing list of post-Phase-8 items recorded
+there. The largest known defect at Phase 8 — `Validate` running on the main thread and freezing the
+window for 11–30 seconds on `large_uint_array.cbor` — was the first of those to be taken, and is
+fixed: the tracer runs on a background thread and the window stays live.
+
+What is still carried forward there: drag-select in the hex grid, `CborDoc::replace` keeping
+`meta.path` so a `Ctrl+S` after a COSE operation would overwrite the payload's own file, and the
+fact that Windows and macOS have never been built at all.

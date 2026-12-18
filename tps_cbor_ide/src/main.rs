@@ -1653,7 +1653,7 @@ impl Ide {
     /// answered `ctrl-f` and `ctrl-h` since Phase 3 — it was only the menu path that was dead. The
     /// two bindings coexist rather than shadowing, because gpui-base binds its own in the deeper
     /// `"Input"` key context while ours live in the single root `Ide` one; see
-    /// [`Ide::unhandled_actions`], whose doc comment claimed the opposite for six phases.
+    /// `Ide::unhandled_actions`, whose doc comment claimed the opposite for six phases.
     ///
     /// `open_search` is **not idempotent** — it advances `search_activation_revision` and the panel
     /// answers that by re-selecting the query field — so it is reached only from here, an action
@@ -2959,7 +2959,7 @@ impl Ide {
     /// **No close button.** `TabBar` has no closable API; the only route is a `Button` in
     /// `Tab::suffix`, and since the bar's handler supersedes the child's, a close click would also
     /// select the tab it had just destroyed unless `Button`'s own `cx.stop_propagation()` saves it
-    /// — which it does, but untested here. [`CddlDocSet::open_root`] removes the need by replacing
+    /// — which it does, but untested here. `CddlDocSet::open_root` removes the need by replacing
     /// the chain rather than accumulating it; `PLAN.md` records the route for Phase 8.
     fn cddl_tab_strip(&self, cx: &mut Context<Self>) -> AnyElement {
         let workspace = self.workspace.read(cx);
@@ -3754,7 +3754,7 @@ impl Ide {
 
     /// The CBOR tab's right pane: `UI_DESIGN.md:79-84`.
     ///
-    /// Both buttons dispatch their [`actions`] rather than calling the handler, which is the whole
+    /// Both buttons dispatch their [`actions`](mod@actions) rather than calling the handler, which is the whole
     /// point of an action existing: the button, the menu item and the keybinding are then the same
     /// command, and `UI_DESIGN.md:54`'s shortcuts cannot drift from what the pane offers. They are
     /// disabled on an empty buffer because there is nothing to convert or check, and a button that
@@ -4762,7 +4762,13 @@ fn trace_row(
                 .text_color(outcome)
                 .child(row.outcome.as_str()),
         )
-        .child(div().w_48().flex_none().child(row.rule.clone()))
+        // `truncate()`, not a bare fixed width: the row's height is pinned to
+        // `TRACE_ROW_HEIGHT` by the `uniform_list` above, so a rule name wider than `w_48`
+        // used to wrap onto a second line and paint over the row beneath it. Correction to
+        // this column as first written -- `gp_tee_sd_authority_type` is long enough to do it,
+        // so the GP EAT corpus hit it. The path column alongside was already
+        // `overflow_hidden` for the same reason; this one was not.
+        .child(div().w_48().flex_none().truncate().child(row.rule.clone()))
         .child(
             div()
                 .flex_1()

@@ -146,7 +146,22 @@ fn ec2_public_bytes<'a>(k: &'a tps_cose::Ec2Key<'a>) -> Result<(&'a [u8], &'a [u
 /// Supports EC2/P-256 (ES256) and OKP/Ed25519 (EdDSA), which is everything `tps_cose::Algorithm`
 /// defines. Any other key yields a [`CoreError::UnsupportedSign`] saying why, rather than the
 /// undifferentiated `CoseError::InvalidKey` the old copies returned.
+///
+/// Signs with no externally supplied AAD. Use [`sign_with_aad`] where there is some.
 pub fn sign(payload: &[u8], key: &CoseKey<'_>) -> Result<Vec<u8>> {
+    sign_with_aad(payload, key, &[])
+}
+
+/// [`sign`], with externally supplied additional authenticated data.
+///
+/// `aad` is the `external_aad` of RFC 9052 §4.4: it is covered by the signature but is *not*
+/// carried in the message, so a verifier has to be given the same bytes out of band. Passing an
+/// empty slice is identical to [`sign`].
+///
+/// This exists separately from [`sign`] rather than replacing it because the overwhelming majority
+/// of callers have no AAD, and `sign(payload, key)` reads better than `sign(payload, key, &[])` at
+/// those call sites.
+pub fn sign_with_aad(payload: &[u8], key: &CoseKey<'_>, aad: &[u8]) -> Result<Vec<u8>> {
     if let Some(reason) = unsupported_sign_reason(key) {
         return Err(reason.into());
     }
@@ -155,8 +170,12 @@ pub fn sign(payload: &[u8], key: &CoseKey<'_>) -> Result<Vec<u8>> {
     }
 
     let mut protected_buf = vec![0u8; PROTECTED_HEADER_BUDGET];
-    let mut sig_structure_buf = vec![0u8; payload.len() + STRUCTURE_MARGIN];
+    // `aad.len()` is in here because the AAD is an element of the Sig_structure: without it a
+    // caller-supplied AAD longer than STRUCTURE_MARGIN's slack overruns the buffer, which
+    // `tps_cose` reports as an encoding failure rather than as the sizing mistake it is.
+    let mut sig_structure_buf = vec![0u8; payload.len() + aad.len() + STRUCTURE_MARGIN];
     let mut signature_buf = vec![0u8; SIGNATURE_BUDGET];
+    // Not `aad.len()`: the AAD is signed over but never encoded into the output.
     let mut out = vec![0u8; payload.len() + OUTPUT_MARGIN];
 
     let n = match key {
@@ -166,6 +185,7 @@ pub fn sign(payload: &[u8], key: &CoseKey<'_>) -> Result<Vec<u8>> {
             let priv_key = Es256PrivateKey { d, x, y };
             Sign1Builder::new(&[], &[])
                 .algorithm(Algorithm::Es256)
+                .external_aad(aad)
                 .payload(Payload::Attached(payload))
                 .sign_es256(
                     &priv_key,
@@ -180,6 +200,7 @@ pub fn sign(payload: &[u8], key: &CoseKey<'_>) -> Result<Vec<u8>> {
             let priv_key = EdDsaPrivateKey { d, x: k.x };
             Sign1Builder::new(&[], &[])
                 .algorithm(Algorithm::EdDsa)
+                .external_aad(aad)
                 .payload(Payload::Attached(payload))
                 .sign_eddsa(
                     &priv_key,
@@ -202,14 +223,25 @@ pub fn sign(payload: &[u8], key: &CoseKey<'_>) -> Result<Vec<u8>> {
 ///
 /// The payload must be attached: a detached payload would have to be supplied separately, and no
 /// caller in either frontend does.
+///
+/// Verifies against no externally supplied AAD. Use [`verify_with_aad`] where the signer used some.
 pub fn verify(bytes: &[u8], key: &CoseKey<'_>) -> Result<Vec<u8>> {
+    verify_with_aad(bytes, key, &[])
+}
+
+/// [`verify`], with the externally supplied additional authenticated data the signer used.
+///
+/// The AAD is not in the message, so a wrong `aad` is indistinguishable from a wrong key: both
+/// come back as a verification failure. A caller that offers the choice should say so, because
+/// "this key did not sign it" and "you gave me the wrong AAD" are different conclusions.
+pub fn verify_with_aad(bytes: &[u8], key: &CoseKey<'_>, aad: &[u8]) -> Result<Vec<u8>> {
     if let Some(reason) = unsupported_sign_reason(key) {
         return Err(reason.into());
     }
 
     let sign1 = decode_sign1(bytes)?;
     let payload = sign1.payload.ok_or(CoseError::InvalidStructure)?;
-    let mut sig_structure_buf = vec![0u8; payload.len() + STRUCTURE_MARGIN];
+    let mut sig_structure_buf = vec![0u8; payload.len() + aad.len() + STRUCTURE_MARGIN];
 
     match key {
         CoseKey::Ec2(k) if k.curve == Curve::P256 => {
@@ -217,7 +249,7 @@ pub fn verify(bytes: &[u8], key: &CoseKey<'_>) -> Result<Vec<u8>> {
             verify_sign1_es256(
                 &sign1,
                 &Es256PublicKey { x, y },
-                &[],
+                aad,
                 None,
                 &mut sig_structure_buf,
             )?;
@@ -226,7 +258,7 @@ pub fn verify(bytes: &[u8], key: &CoseKey<'_>) -> Result<Vec<u8>> {
             verify_sign1_eddsa(
                 &sign1,
                 &EdDsaPublicKey { x: k.x },
-                &[],
+                aad,
                 None,
                 &mut sig_structure_buf,
             )?;
@@ -417,6 +449,73 @@ mod tests {
             let verified = verify(&signed, &key).unwrap_or_else(|e| panic!("{kind:?} verify: {e}"));
             assert_eq!(verified, payload, "{kind:?}");
         }
+    }
+
+    /// The AAD is covered by the signature and not carried in the message, so all four
+    /// combinations have to be checked: matching AAD verifies, and every mismatch fails.
+    #[test]
+    fn an_external_aad_is_covered_by_the_signature_and_not_carried_in_it() {
+        for kind in [GenKeyKind::Ec2P256, GenKeyKind::OkpEd25519] {
+            let bytes = generate_cose_key(kind).expect("generate");
+            let key = CoseKey::decode(&bytes).expect("decode");
+            let payload = b"sign me";
+            let aad = b"context: unit test";
+
+            let signed =
+                sign_with_aad(payload, &key, aad).unwrap_or_else(|e| panic!("{kind:?} sign: {e}"));
+            assert_eq!(
+                verify_with_aad(&signed, &key, aad).unwrap_or_else(|e| panic!("{kind:?}: {e}")),
+                payload
+            );
+
+            // Not in the message: it is the signer's and the verifier's to agree out of band.
+            assert!(
+                !signed.windows(aad.len()).any(|window| window == aad),
+                "{kind:?} encoded the AAD into the message"
+            );
+
+            // A wrong or absent AAD on either side is a verification failure, which is why
+            // `verify_with_aad`'s documentation warns that it is indistinguishable from a wrong
+            // key.
+            assert!(
+                verify(&signed, &key).is_err(),
+                "{kind:?} verified with none"
+            );
+            assert!(
+                verify_with_aad(&signed, &key, b"other context").is_err(),
+                "{kind:?} verified under the wrong AAD"
+            );
+            let no_aad = sign(payload, &key).expect("sign");
+            assert!(
+                verify_with_aad(&no_aad, &key, aad).is_err(),
+                "{kind:?} verified an AAD-free message under an AAD"
+            );
+        }
+    }
+
+    /// `sign` and `sign_with_aad(.., &[])` must be the same operation, or the delegation is a
+    /// second implementation of signing.
+    #[test]
+    fn an_empty_aad_is_the_same_operation_as_no_aad() {
+        let bytes = generate_cose_key(GenKeyKind::OkpEd25519).expect("generate");
+        let key = CoseKey::decode(&bytes).expect("decode");
+        // Ed25519 is deterministic, so the encodings are comparable byte for byte. ES256 is not.
+        assert_eq!(
+            sign(b"sign me", &key).expect("sign"),
+            sign_with_aad(b"sign me", &key, &[]).expect("sign")
+        );
+    }
+
+    /// An AAD longer than the Sig_structure's fixed slack. Without `aad.len()` in the buffer
+    /// sizing this fails as an encoding error, which looks like a malformed message rather than
+    /// the sizing mistake it is.
+    #[test]
+    fn an_aad_larger_than_the_structure_margin_still_signs() {
+        let bytes = generate_cose_key(GenKeyKind::Ec2P256).expect("generate");
+        let key = CoseKey::decode(&bytes).expect("decode");
+        let aad = vec![0xa5u8; STRUCTURE_MARGIN * 4];
+        let signed = sign_with_aad(b"x", &key, &aad).expect("a long AAD is not a failure");
+        assert_eq!(verify_with_aad(&signed, &key, &aad).expect("verify"), b"x");
     }
 
     #[test]
