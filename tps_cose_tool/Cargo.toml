@@ -5,7 +5,7 @@
 
 [package]
 name = "tps_cose_tool"
-version = "0.10.0"
+version = "0.10.2"
 edition = "2024"
 license = "MIT"
 description = "Command-line tool for COSE_Sign1/COSE_Encrypt0 operations and COSE key management"
@@ -30,3 +30,4 @@ clap = { version = "4", features = ["derive"] }
 thiserror = "2"
 hex = "0.4"
 ring = "0.17"
+serde_json = { version = "1", default-features = false, features = ["std"] }

@@ -59,31 +59,12 @@
     </cargoProject>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes.">
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+    <list default="true" id="95b3143c-3c61-4bcc-be08-6964f9dbffd9" name="Changes" comment="Version bump and docs improved.">
       <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/cddl/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/cddl/mod.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/cddl/validate.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/cddl/validate.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/convert.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/convert.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/cose/keygen.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/cose/keygen.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/cose/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/cose/mod.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/cose/ops.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/cose/ops.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/highlight.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/highlight.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/lib.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/lib.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_core/src/settings.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_core/src/settings.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_ide/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_ide/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_ide/src/actions.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_ide/src/actions.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_ide/src/hex_view.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_ide/src/hex_view.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_ide/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_ide/src/main.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_ide/src/theme.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_ide/src/theme.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tps_cbor_tui/src/ui/text_editor.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_cbor_tui/src/ui/text_editor.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tree-sitter-cddl/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tree-sitter-cddl/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tree-sitter-cddl/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tree-sitter-cddl/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/tree-sitter-edn/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tree-sitter-edn/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_edn_tool/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/tps_edn_tool/Cargo.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_edn_tool/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_edn_tool/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_edn_tool/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/tps_edn_tool/src/main.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tps_ts_highlight_tool/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/tps_ts_highlight_tool/README.md" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -206,7 +187,7 @@
       <workItem from="1793037971812" duration="323000" />
       <workItem from="1793873885380" duration="1160000" />
       <workItem from="1797598189492" duration="663000" />
-      <workItem from="1797603200633" duration="5527000" />
+      <workItem from="1797603200633" duration="5880000" />
     </task>
     <task id="LOCAL-00001" summary="Update tps_client_common and tps_error to version 0.10&#10;- Prelude to extensive (breaking) changes.&#10;- Updated dependencies and to Rust 2024.&#10;- Added README.md for tps_client_common&#10;- Added test cases&#10;- Added safety invariants to tps_client_common documentation.&#10;- Code review and tests generated with AI assistance.">
       <option name="closed" value="true" />
@@ -336,7 +317,31 @@
       <option name="project" value="LOCAL" />
       <updated>1797616752679</updated>
     </task>
-    <option name="localTasksCounter" value="17" />
+    <task id="LOCAL-00017" summary="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes.&#10;&#10;Signed-off-by: Jeremy O'Donoghue &lt;jodonogh@qti.qualcomm.com&gt;">
+      <option name="closed" value="true" />
+      <created>1797616927628</created>
+      <option name="number" value="00017" />
+      <option name="presentableId" value="LOCAL-00017" />
+      <option name="project" value="LOCAL" />
+      <updated>1797616927628</updated>
+    </task>
+    <task id="LOCAL-00018" summary="Tree sitters. Version bump and improve docs.">
+      <option name="closed" value="true" />
+      <created>1797616971544</created>
+      <option name="number" value="00018" />
+      <option name="presentableId" value="LOCAL-00018" />
+      <option name="project" value="LOCAL" />
+      <updated>1797616971544</updated>
+    </task>
+    <task id="LOCAL-00019" summary="Version bump and docs improved.">
+      <option name="closed" value="true" />
+      <created>1797617055794</created>
+      <option name="number" value="00019" />
+      <option name="presentableId" value="LOCAL-00019" />
+      <option name="project" value="LOCAL" />
+      <updated>1797617055794</updated>
+    </task>
+    <option name="localTasksCounter" value="20" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
@@ -384,6 +389,9 @@
     <MESSAGE value="Cargo fmt for the complete set of crates." />
     <MESSAGE value="TPS Core libraries v0.10.2&#10;- Significant documentation improvements.&#10;- tps_minicbor&#10;  - Deterministic encoding in no_std&#10;  - Additional support for standard_tags&#10;  - Pass-through re-encoding support&#10;  - Support iterative decoding to an AST&#10;- tps_cose&#10;  - Bugfix: would previously compile with no crypto backend." />
     <MESSAGE value="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes." />
-    <option name="LAST_COMMIT_MESSAGE" value="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes." />
+    <MESSAGE value="TPS CBOR Core v0.10.2&#10;- Put MCP server support into place&#10;- Improved COSE support including support for AAD.&#10;- Misc formatting fixes.&#10;&#10;Signed-off-by: Jeremy O'Donoghue &lt;jodonogh@qti.qualcomm.com&gt;" />
+    <MESSAGE value="Tree sitters. Version bump and improve docs." />
+    <MESSAGE value="Version bump and docs improved." />
+    <option name="LAST_COMMIT_MESSAGE" value="Version bump and docs improved." />
   </component>
 </project>

@@ -3,7 +3,7 @@
 
 [package]
 name = "tps_edn_tool"
-version = "0.10.0"
+version = "0.10.2"
 edition = "2024"
 description = "CBOR diagnostic notation (EDN) encoder/decoder — RFC 8949 §8"
 license = "MIT"
@@ -21,3 +21,4 @@ path = "src/main.rs"
 [dependencies]
 tps_minicbor  = { path = "../tps_minicbor", version = "0.10.0", features = ["edn", "diagnostic", "float"] }
 clap      = { version = "4", features = ["derive"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }

@@ -108,12 +108,11 @@ crates.
 - `USAGE.md` — walkthrough of the `tps_minicbor` and `tps_cose` APIs.
 - `CONTRIBUTING.md` — contribution process, DCO sign-off, GPG signing and dependency licensing
   rules.
-- `specifications/TPS_CLIENT_API_PLAN.md` — Client API implementation plan, spec errata and
-  design rulings.
-- `CODE_REVIEW_CAMPAIGN.md` — code review campaign scope and progress.
 - `BUG_LIST.md` — open defects in the tools, each with a reproduction.
-- `specifications/` — the TPS Client API specification and the relevant IETF RFCs.
-- Individual crates carry their own `README.md` and, where useful, `DESIGN.md`.
+- `examples/` — the shared CBOR/CDDL/EDN fixture corpus used by `tps_cbor_core`, `cbor-tui` and
+  `cbor-ide`, including the four-deep `gp_eap.cddl` include chain.
+
+- Individual crates carry their own `README.md`.
 
 ## License
 
@@ -150,11 +149,12 @@ for building the C example (see below); they are not required to build the Rust 
   Install with `cargo install --force cbindgen`.
 - **A C compiler**, needed to build the `tree-sitter-cddl` and `tree-sitter-edn` grammars.
 
-Only if you want to build `tps_cbor_gui`:
+Only if you want to build `tps_cbor_ide`:
 
-- **Tauri system dependencies** — on Linux this includes `webkit2gtk` and its development
-  headers; see the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
-- **Node.js and npm**, for the GUI frontend.
+- **A window system and a GPU.** On Linux under X11, including WSL2, `libxkbcommon-x11-dev` must
+  be installed and the binary run with `WAYLAND_DISPLAY` unset.
+- **`CFLAGS=-fno-lto CXXFLAGS=-fno-lto` in the environment**, needed whenever `ring` compiles —
+  its C symbols fail to link under LTO on current toolchains.
 
 ### Building and testing the Rust crates
 
@@ -167,7 +167,15 @@ cargo build --workspace --features std
 To run its test suite:
 
 ```shell
-cargo test --workspace --exclude tps_cbor_gui --features std
+cargo test --workspace --features std
+```
+
+`tps_cbor_ide` and `tock/` are separate Cargo workspaces and are not covered by those two
+commands. Build and test the IDE from its own manifest:
+
+```shell
+CFLAGS=-fno-lto CXXFLAGS=-fno-lto cargo build --manifest-path tps_cbor_ide/Cargo.toml
+cargo test --manifest-path tps_cbor_ide/Cargo.toml
 ```
 
 The `std` feature is what makes the crates testable on a host; it pulls in, among other things,

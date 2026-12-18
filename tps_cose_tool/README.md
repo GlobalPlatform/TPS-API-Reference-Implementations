@@ -12,7 +12,8 @@ by an embedded target validates on a host.
 ## What is provided
 
 - Binaries
-  - `cose-tool`, with the subcommands described below.
+  - `cose-tool`, with the subcommands described below. `--json` is accepted anywhere in the
+    command line and reports the operation as one line of JSON instead of as prose and raw bytes.
   - `gen-testdata`, which regenerates the fixtures in `testdata/`. It takes no arguments and
     writes to a path derived from the crate's manifest directory.
 
@@ -70,6 +71,76 @@ payload and `--output` was omitted, it is hex-encoded instead so that it is safe
 terminal. `--aad` is hex and defaults to empty, and must match between the two halves of a
 sign/verify or encrypt/decrypt pair — if it does not, verification or decryption fails, which
 is the point of it.
+
+Failures are reported on stderr as `error: <message>` with exit status 1.
+
+## Machine-readable output
+
+Four of the five commands write a *document* to stdout — a COSE message, a recovered payload, a
+plaintext — so there is nowhere in the default output to report a size, a path or a failure
+without corrupting it. `--json` moves the document inside a one-line envelope on stdout and
+leaves stderr empty, so one line is read from one stream whatever happened.
+
+```bash
+cose-tool --json sign1 sign --key testdata/eddsa_private.cbor --input testdata/payload.txt
+# {"algorithm":"EdDSA","bytes":93,"command":"sign1 sign","cose_hex":"8443a10127a054546869…",
+#  "input":"testdata/payload.txt","key":"testdata/eddsa_private.cbor","ok":true,
+#  "output":null,"payload_bytes":20}
+```
+
+Two fields answer two different questions, following `cddl check-cbor --json`:
+
+- `ok` — whether the command reached a verdict at all. `false` carries an `error` object with a
+  `message` for a human and a `kind` to branch on — `io`, `cose`, `hex`, `unsupported` or
+  `internal` — and no verdict.
+- `valid` — the verdict itself, on `sign1 verify` and `encrypt0 decrypt`.
+
+A COSE_Sign1 that does not verify is not a failure of the tool: the command did its job and the
+answer is no. So it reports `ok: true, valid: false`, and `ok: false` is reserved for the cases
+where there is no answer. Exit codes are unchanged: 0 for a successful operation or a positive
+verdict, 1 for anything else, so a shell script that only checks the status keeps working.
+
+**A negative verdict releases nothing.** `payload_hex`/`plaintext_hex`, the byte count and
+`output` are all `null`, and no file is written even when `--output` named one:
+
+```bash
+cose-tool --json sign1 verify --key testdata/eddsa_public.cbor --input tampered.cbor
+# {"algorithm":"EdDSA","command":"sign1 verify","input":"tampered.cbor",
+#  "key":"testdata/eddsa_public.cbor","key_id":null,"ok":true,"output":null,
+#  "payload_bytes":null,"payload_hex":null,"valid":false}
+```
+
+The payload behind a failed signature, or the plaintext behind a failed AEAD tag, is
+attacker-controlled input, and a caller that reads `ok` without reading `valid` would otherwise
+act on it. `key_id` is reported even though it is `null` for every artifact this tool produces —
+nothing here writes a `kid` header — because its absence is what a verifier needs to know.
+
+Where there is nowhere else for a document to go it is inlined as hex, and `--output` is
+therefore also how a caller keeps a payload out of its own transcript: pass `--output` and the
+envelope carries the sizes alone with the hex field `null`. A file written with `--output` is
+byte-identical with and without `--json`.
+
+(This paragraph said "pass `-o`" until the documentation audit. `cose-tool` defines no short
+flags at all — `-o` is rejected with exit status 2 — so the instruction did not work. `edn-tool`
+accepts `-o`, which is the likely origin of the habit.)
+
+`encrypt0 encrypt` additionally reports `nonce_hex`, because a nonce generated here is otherwise
+unrecoverable without decoding the artifact, and because reusing one with the same key destroys
+the confidentiality of both messages. `algorithm` is reported in the spelling `--alg` accepts,
+so it can be fed straight back in; on `encrypt0 decrypt` it is read off the artifact.
+
+`key info --json` names every field for every key type, with `null` where one does not apply,
+rather than printing the variable set of lines the prose output does:
+
+```bash
+cose-tool --json key info testdata/aes128gcm_key.cbor
+# {"algorithm":null,"command":"key info","curve":null,"curve_label":null,
+#  "has_private_key":true,"key":"testdata/aes128gcm_key.cbor","key_bytes":16,"key_id":null,
+#  "key_type":"Symmetric","key_type_label":4,"ok":true}
+```
+
+`has_private_key` is `true` for a symmetric key, where the prose output says nothing at all: `k`
+is the whole key and there is no public half, so the file is not safe to hand on.
 
 ## Test data
 
