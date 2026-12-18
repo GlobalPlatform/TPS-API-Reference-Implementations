@@ -111,6 +111,7 @@ crates.
 - `specifications/TPS_CLIENT_API_PLAN.md` — Client API implementation plan, spec errata and
   design rulings.
 - `CODE_REVIEW_CAMPAIGN.md` — code review campaign scope and progress.
+- `BUG_LIST.md` — open defects in the tools, each with a reproduction.
 - `specifications/` — the TPS Client API specification and the relevant IETF RFCs.
 - Individual crates carry their own `README.md` and, where useful, `DESIGN.md`.
 
@@ -157,13 +158,13 @@ Only if you want to build `tps_cbor_gui`:
 
 ### Building and testing the Rust crates
 
-To build everything except the GUI:
+To build the root workspace:
 
 ```shell
-cargo build --workspace --exclude tps_cbor_gui --features std
+cargo build --workspace --features std
 ```
 
-To run the test suite:
+To run its test suite:
 
 ```shell
 cargo test --workspace --exclude tps_cbor_gui --features std
@@ -189,7 +190,9 @@ compile without warnings, pass its tests and still be undefined behaviour.
 detect them, along with out-of-bounds accesses, reads of uninitialized memory, misaligned
 accesses and data races.
 
-`run_miri.sh` runs the test suites of the six crates that contain `unsafe` code under Miri:
+`run_miri.sh` runs the test suites of the Client API crates under Miri — the five that contain
+`unsafe` code, plus `tps_error`, which contains none and is included only because it belongs to
+the same group:
 
 ```shell
 ./run_miri.sh                  # all six crates, Stacked Borrows (Miri's default model)

@@ -4,7 +4,7 @@
  **************************************************************************************************/
 use crate::{
     DecodeError, MAJOR_ARRAY, MAJOR_BYTES, MAJOR_MAP, MAJOR_NEGATIVE, MAJOR_SIMPLE, MAJOR_TAG,
-    MAJOR_TEXT, MAJOR_UNSIGNED, MAX_DECODE_DEPTH,
+    MAJOR_TEXT, MAJOR_UNSIGNED, MAX_DECODE_DEPTH, Major,
 };
 
 #[cfg(feature = "diagnostic")]
@@ -14,6 +14,7 @@ use crate::DiagnosticError;
 use crate::standard_tags;
 
 use core::convert::TryFrom;
+use core::marker::PhantomData;
 use core::str;
 
 #[cfg(feature = "diagnostic")]
@@ -64,13 +65,80 @@ pub enum Item<'a> {
     Float(Float),
 }
 
+impl Item<'_> {
+    /// The CBOR major type of this item.
+    ///
+    /// Note that major type 7 covers `false`, `true`, `null`, `undefined`, the
+    /// simple values and the floats, so this is coarser than the variant.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{Item, Major};
+    ///
+    /// assert_eq!(Item::Null.major(), Major::Simple);
+    /// ```
+    #[must_use]
+    pub const fn major(&self) -> Major {
+        match self {
+            Self::Unsigned(_) => Major::Unsigned,
+            Self::Negative(_) => Major::Negative,
+            Self::Bytes(_) => Major::Bytes,
+            Self::Text(_) => Major::Text,
+            Self::Array(_) => Major::Array,
+            Self::Map(_) => Major::Map,
+            Self::Tag(_) => Major::Tag,
+            Self::Bool(_) | Self::Null | Self::Undefined | Self::Simple(_) => Major::Simple,
+            #[cfg(feature = "float")]
+            Self::Float(_) => Major::Simple,
+        }
+    }
+
+    /// The schema-violation error for finding this item where `expected` was
+    /// asked for.
+    ///
+    /// Reports [`DecodeError::TypeMismatch`], carrying both major types, when
+    /// they differ, and [`DecodeError::UnexpectedItem`] when the major type is
+    /// right but the item is not --- which is the only thing that can be said
+    /// within major type 7, where the additional information rather than the
+    /// major type carries the distinction.
+    ///
+    /// Generated decoders call this at every point where a decoded item has to
+    /// match a schema, so that one spelling covers both cases.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{DecodeError, Item, Major};
+    ///
+    /// assert_eq!(
+    ///     Item::Text("a").mismatch(Major::Unsigned),
+    ///     DecodeError::TypeMismatch {
+    ///         expected: Major::Unsigned,
+    ///         found: Major::Text,
+    ///     }
+    /// );
+    /// // Within major type 7 there is no major type to report.
+    /// assert_eq!(Item::Null.mismatch(Major::Simple), DecodeError::UnexpectedItem);
+    /// ```
+    #[must_use]
+    pub const fn mismatch(&self, expected: Major) -> DecodeError {
+        let found = self.major();
+        if found.as_bits() == expected.as_bits() {
+            DecodeError::UnexpectedItem
+        } else {
+            DecodeError::TypeMismatch { expected, found }
+        }
+    }
+}
+
 impl TryFrom<Item<'_>> for u64 {
     type Error = DecodeError;
 
     fn try_from(item: Item) -> Result<Self, Self::Error> {
         match item {
             Item::Unsigned(v) => Ok(v),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 }
@@ -81,7 +149,7 @@ impl TryFrom<Item<'_>> for u32 {
     fn try_from(item: Item) -> Result<Self, Self::Error> {
         match item {
             Item::Unsigned(v) => u32::try_from(v).map_err(|_| DecodeError::OutOfRange),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 }
@@ -92,7 +160,7 @@ impl TryFrom<Item<'_>> for u16 {
     fn try_from(item: Item) -> Result<Self, Self::Error> {
         match item {
             Item::Unsigned(v) => u16::try_from(v).map_err(|_| DecodeError::OutOfRange),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 }
@@ -103,7 +171,7 @@ impl TryFrom<Item<'_>> for u8 {
     fn try_from(item: Item) -> Result<Self, Self::Error> {
         match item {
             Item::Unsigned(v) => u8::try_from(v).map_err(|_| DecodeError::OutOfRange),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 }
@@ -115,7 +183,7 @@ impl TryFrom<Item<'_>> for i64 {
         match item {
             Item::Unsigned(v) => i64::try_from(v).map_err(|_| DecodeError::OutOfRange),
             Item::Negative(v) => Ok(v),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 }
@@ -127,7 +195,7 @@ impl TryFrom<Item<'_>> for i32 {
         match item {
             Item::Unsigned(v) => i32::try_from(v).map_err(|_| DecodeError::OutOfRange),
             Item::Negative(v) => i32::try_from(v).map_err(|_| DecodeError::OutOfRange),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 }
@@ -139,7 +207,7 @@ impl TryFrom<Item<'_>> for i16 {
         match item {
             Item::Unsigned(v) => i16::try_from(v).map_err(|_| DecodeError::OutOfRange),
             Item::Negative(v) => i16::try_from(v).map_err(|_| DecodeError::OutOfRange),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 }
@@ -151,7 +219,7 @@ impl TryFrom<Item<'_>> for i8 {
         match item {
             Item::Unsigned(v) => i8::try_from(v).map_err(|_| DecodeError::OutOfRange),
             Item::Negative(v) => i8::try_from(v).map_err(|_| DecodeError::OutOfRange),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 }
@@ -162,7 +230,7 @@ impl<'a> TryFrom<Item<'a>> for &'a [u8] {
     fn try_from(item: Item<'a>) -> Result<Self, Self::Error> {
         match item {
             Item::Bytes(v) => Ok(v),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Bytes)),
         }
     }
 }
@@ -173,7 +241,7 @@ impl<'a> TryFrom<Item<'a>> for &'a str {
     fn try_from(item: Item<'a>) -> Result<Self, Self::Error> {
         match item {
             Item::Text(v) => Ok(v),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Text)),
         }
     }
 }
@@ -184,7 +252,7 @@ impl<'a> TryFrom<Item<'a>> for Array<'a> {
     fn try_from(value: Item<'a>) -> Result<Self, Self::Error> {
         match value {
             Item::Array(v) => Ok(v),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Array)),
         }
     }
 }
@@ -195,7 +263,7 @@ impl<'a> TryFrom<Item<'a>> for Map<'a> {
     fn try_from(value: Item<'a>) -> Result<Self, Self::Error> {
         match value {
             Item::Map(v) => Ok(v),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Map)),
         }
     }
 }
@@ -206,7 +274,7 @@ impl<'a> TryFrom<Item<'a>> for TaggedItem<'a> {
     fn try_from(value: Item<'a>) -> Result<Self, Self::Error> {
         match value {
             Item::Tag(v) => Ok(v),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Tag)),
         }
     }
 }
@@ -217,7 +285,7 @@ impl TryFrom<Item<'_>> for bool {
     fn try_from(value: Item) -> Result<Self, Self::Error> {
         match value {
             Item::Bool(v) => Ok(v),
-            _ => Err(DecodeError::UnexpectedItem),
+            other => Err(other.mismatch(Major::Simple)),
         }
     }
 }
@@ -293,6 +361,78 @@ impl<'a> Decoder<'a> {
     #[must_use]
     pub const fn at_start(&self) -> bool {
         self.pos == 0
+    }
+
+    /// Returns `true` if every byte of the input has been consumed.
+    ///
+    /// Generated decoders use this to confirm a document they have finished
+    /// reading has no trailing bytes, without comparing [`pos`](Decoder::pos)
+    /// against the input length themselves.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::Decoder;
+    ///
+    /// let data = [0x01];
+    /// let mut dec = Decoder::new(&data);
+    /// assert!(!dec.at_end());
+    /// let _ = dec.next();
+    /// assert!(dec.at_end());
+    /// ```
+    #[must_use]
+    pub const fn at_end(&self) -> bool {
+        self.pos >= self.buf.len()
+    }
+
+    /// The input the decoder was constructed over.
+    ///
+    /// Together with [`pos`](Decoder::pos) and [`set_pos`](Decoder::set_pos) this
+    /// makes the decoder's progress through a byte-addressable buffer explicit,
+    /// which is what bounded backtracking over a type choice needs.
+    #[must_use]
+    pub const fn buffer(&self) -> &'a [u8] {
+        self.buf
+    }
+
+    /// Move the read position to `pos`, which should be a position previously
+    /// obtained from [`pos`](Decoder::pos).
+    ///
+    /// This is the reset half of the mark/reset pair a generated decoder needs
+    /// when a type choice cannot be decided from the major type alone: record
+    /// [`pos`](Decoder::pos), attempt one alternative, and on failure restore the
+    /// recorded position and attempt the next.
+    ///
+    /// No check is made that `pos` falls on an item boundary. Restoring a
+    /// position not obtained from [`pos`](Decoder::pos) over this same input will
+    /// decode nonsense, but remains memory-safe and cannot panic.
+    ///
+    /// # Errors
+    ///
+    /// [`DecodeError::OutOfRange`] if `pos` is beyond the end of the input. The
+    /// position one past the last byte is accepted, as that is the position of a
+    /// decoder that has consumed everything.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{DecodeError, Decoder};
+    /// # fn main() -> Result<(), DecodeError> {
+    /// let data = [0x01, 0x02];
+    /// let mut dec = Decoder::new(&data);
+    /// let mark = dec.pos();
+    /// assert_eq!(dec.uint()?, 1);
+    /// dec.set_pos(mark)?;
+    /// assert_eq!(dec.uint()?, 1);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn set_pos(&mut self, pos: usize) -> Result<(), DecodeError> {
+        if pos > self.buf.len() {
+            return Err(DecodeError::OutOfRange);
+        }
+        self.pos = pos;
+        Ok(())
     }
 
     /// Decode exactly one item and reject trailing bytes.
@@ -398,8 +538,10 @@ impl<'a> Decoder<'a> {
         match major {
             MAJOR_UNSIGNED => Ok(Item::Unsigned(value)),
             MAJOR_NEGATIVE => {
+                // Well-formed CBOR that this crate's i64 representation cannot
+                // hold; `neg_int` has always reported it this way.
                 if value > i64::MAX as u64 {
-                    return Err(DecodeError::InvalidAdditionalInfo);
+                    return Err(DecodeError::OutOfRange);
                 }
                 Ok(Item::Negative(!(value as i64)))
             }
@@ -534,7 +676,7 @@ impl<'a> Decoder<'a> {
     pub fn next_uint(&mut self) -> Result<u64, DecodeError> {
         match self.next()? {
             Item::Unsigned(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 
@@ -558,12 +700,14 @@ impl<'a> Decoder<'a> {
         match self.next()? {
             Item::Unsigned(value) => {
                 if value > i64::MAX as u64 {
-                    return Err(DecodeError::InvalidAdditionalInfo);
+                    return Err(DecodeError::OutOfRange);
                 }
                 Ok(value as i64)
             }
             Item::Negative(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            // Both integer major types are accepted, so `expected` names the
+            // first of them; see `DecodeError::TypeMismatch`.
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 
@@ -586,7 +730,7 @@ impl<'a> Decoder<'a> {
     pub fn next_bytes(&mut self) -> Result<&'a [u8], DecodeError> {
         match self.next()? {
             Item::Bytes(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Bytes)),
         }
     }
 
@@ -609,7 +753,7 @@ impl<'a> Decoder<'a> {
     pub fn next_text(&mut self) -> Result<&'a str, DecodeError> {
         match self.next()? {
             Item::Text(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Text)),
         }
     }
 
@@ -632,7 +776,7 @@ impl<'a> Decoder<'a> {
     pub fn next_array(&mut self) -> Result<Array<'a>, DecodeError> {
         match self.next()? {
             Item::Array(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Array)),
         }
     }
 
@@ -660,7 +804,7 @@ impl<'a> Decoder<'a> {
     pub fn next_map(&mut self) -> Result<Map<'a>, DecodeError> {
         match self.next()? {
             Item::Map(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Map)),
         }
     }
 
@@ -682,7 +826,7 @@ impl<'a> Decoder<'a> {
     pub fn next_tag(&mut self) -> Result<TaggedItem<'a>, DecodeError> {
         match self.next()? {
             Item::Tag(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Tag)),
         }
     }
 
@@ -722,7 +866,7 @@ impl<'a> Decoder<'a> {
     pub fn next_simple(&mut self) -> Result<u8, DecodeError> {
         match self.next()? {
             Item::Simple(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Simple)),
         }
     }
 
@@ -741,7 +885,7 @@ impl<'a> Decoder<'a> {
     pub fn next_undefined(&mut self) -> Result<(), DecodeError> {
         match self.next()? {
             Item::Undefined => Ok(()),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Simple)),
         }
     }
 
@@ -761,7 +905,7 @@ impl<'a> Decoder<'a> {
     pub fn next_float(&mut self) -> Result<Float, DecodeError> {
         match self.next()? {
             Item::Float(value) => Ok(value),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Simple)),
         }
     }
 
@@ -785,7 +929,10 @@ impl<'a> Decoder<'a> {
     pub fn array_len(&mut self) -> Result<u64, DecodeError> {
         let (major, len) = self.read_header()?;
         if major != MAJOR_ARRAY {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::TypeMismatch {
+                expected: Major::Array,
+                found: Major::from_bits(major),
+            });
         }
         Ok(len)
     }
@@ -810,7 +957,10 @@ impl<'a> Decoder<'a> {
     pub fn map_len(&mut self) -> Result<u64, DecodeError> {
         let (major, len) = self.read_header()?;
         if major != MAJOR_MAP {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::TypeMismatch {
+                expected: Major::Map,
+                found: Major::from_bits(major),
+            });
         }
         Ok(len)
     }
@@ -835,7 +985,10 @@ impl<'a> Decoder<'a> {
     pub fn uint(&mut self) -> Result<u64, DecodeError> {
         let (major, value) = self.read_header()?;
         if major != MAJOR_UNSIGNED {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::TypeMismatch {
+                expected: Major::Unsigned,
+                found: Major::from_bits(major),
+            });
         }
         Ok(value)
     }
@@ -860,7 +1013,10 @@ impl<'a> Decoder<'a> {
     pub fn neg_int(&mut self) -> Result<i64, DecodeError> {
         let (major, value) = self.read_header()?;
         if major != MAJOR_NEGATIVE {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::TypeMismatch {
+                expected: Major::Negative,
+                found: Major::from_bits(major),
+            });
         }
         if value > i64::MAX as u64 {
             return Err(DecodeError::OutOfRange);
@@ -914,7 +1070,10 @@ impl<'a> Decoder<'a> {
     fn bytes_with_major(&mut self, major_expected: u8) -> Result<&'a [u8], DecodeError> {
         let (major, len) = self.read_header()?;
         if major != major_expected {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::TypeMismatch {
+                expected: Major::from_bits(major_expected),
+                found: Major::from_bits(major),
+            });
         }
         let len = len as usize;
         let end = self
@@ -949,12 +1108,16 @@ impl<'a> Decoder<'a> {
     pub fn bool(&mut self) -> Result<bool, DecodeError> {
         let (major, value) = self.read_header()?;
         if major != MAJOR_SIMPLE {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::TypeMismatch {
+                expected: Major::Simple,
+                found: Major::from_bits(major),
+            });
         }
         match value {
             20 => Ok(false),
             21 => Ok(true),
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            // Well-formed major type 7, but not a boolean.
+            _ => Err(DecodeError::UnexpectedItem),
         }
     }
 
@@ -977,8 +1140,15 @@ impl<'a> Decoder<'a> {
     #[must_use = "returns an error if the next item is not null"]
     pub fn null(&mut self) -> Result<(), DecodeError> {
         let (major, value) = self.read_header()?;
-        if major != MAJOR_SIMPLE || value != 22 {
-            return Err(DecodeError::InvalidAdditionalInfo);
+        if major != MAJOR_SIMPLE {
+            return Err(DecodeError::TypeMismatch {
+                expected: Major::Simple,
+                found: Major::from_bits(major),
+            });
+        }
+        if value != 22 {
+            // Well-formed major type 7, but not null.
+            return Err(DecodeError::UnexpectedItem);
         }
         Ok(())
     }
@@ -994,11 +1164,33 @@ impl<'a> Decoder<'a> {
         Ok((major, addl, value))
     }
 
-    fn peek_major(&self) -> Result<u8, DecodeError> {
+    /// The [`Major`] type of the next item, without consuming it.
+    ///
+    /// This is the primitive a generated decoder needs to dispatch between the
+    /// alternatives of a type choice. Where the alternatives differ in major
+    /// type - the common case - the choice is decidable here, with no lookahead
+    /// and nothing to undo.
+    ///
+    /// # Errors
+    ///
+    /// [`DecodeError::UnexpectedEof`] if the input is exhausted.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{DecodeError, Decoder, Major};
+    /// # fn main() -> Result<(), DecodeError> {
+    /// let data = [0x63, 0x66, 0x6f, 0x6f];
+    /// let dec = Decoder::new(&data);
+    /// assert_eq!(dec.peek_major()?, Major::Text);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn peek_major(&self) -> Result<Major, DecodeError> {
         if self.pos >= self.buf.len() {
             return Err(DecodeError::UnexpectedEof);
         }
-        Ok(self.buf[self.pos] >> 5)
+        Ok(Major::from_initial_byte(self.buf[self.pos]))
     }
 
     fn take_bytes(&mut self, len: u64) -> Result<&'a [u8], DecodeError> {
@@ -1028,7 +1220,14 @@ impl<'a> Decoder<'a> {
         Ok(())
     }
 
-    fn skip_items(&mut self, count: u64) -> Result<(), DecodeError> {
+    /// Skip `count` complete data items, each including its whole subtree.
+    ///
+    /// See [`skip_item`](Decoder::skip_item).
+    ///
+    /// # Errors
+    ///
+    /// As [`skip_item`](Decoder::skip_item).
+    pub fn skip_items(&mut self, count: u64) -> Result<(), DecodeError> {
         self.skip_items_at_depth(count, 0)
     }
 
@@ -1039,7 +1238,37 @@ impl<'a> Decoder<'a> {
         Ok(())
     }
 
-    fn skip_item(&mut self) -> Result<(), DecodeError> {
+    /// Skip one complete data item, including its whole subtree.
+    ///
+    /// The item is walked but not decoded and nothing is returned, so skipping
+    /// an array or map consumes all of its contents. Generated decoders use this
+    /// for the members of an extensible map they do not model, and to discard an
+    /// item they have no use for without paying to build a value.
+    ///
+    /// The item is still checked for well-formedness as it is walked, so this is
+    /// not a licence to step over malformed input.
+    ///
+    /// # Errors
+    ///
+    /// [`DecodeError::UnexpectedEof`] if the item runs past the end of the input,
+    /// [`DecodeError::NestingTooDeep`] if it nests deeper than the decoder will
+    /// follow, or the usual well-formedness errors.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{DecodeError, Decoder};
+    /// # fn main() -> Result<(), DecodeError> {
+    /// // An array of two items, the first of which is itself an array.
+    /// let data = [0x82, 0x82, 0x01, 0x02, 0x03];
+    /// let mut dec = Decoder::new(&data);
+    /// assert_eq!(dec.array_len()?, 2);
+    /// dec.skip_item()?;
+    /// assert_eq!(dec.uint()?, 3);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn skip_item(&mut self) -> Result<(), DecodeError> {
         self.skip_item_at_depth(0)
     }
 
@@ -1319,7 +1548,7 @@ fn parse_header(buf: &[u8], pos: usize) -> Result<(u8, u8, u64, usize), DecodeEr
 /// impl<'a> Decode<'a> for Point {
 ///     fn decode(d: &mut Decoder<'a>) -> Result<Self, DecodeError> {
 ///         let len = d.array_len()?;
-///         if len != 2 { return Err(DecodeError::InvalidAdditionalInfo); }
+///         if len != 2 { return Err(DecodeError::UnexpectedItem); }
 ///         let x = i32::decode(d)?;
 ///         let y = i32::decode(d)?;
 ///         Ok(Point { x, y })
@@ -1339,7 +1568,7 @@ impl<'a> Decode<'a> for u64 {
 
 impl<'a> Decode<'a> for i64 {
     fn decode(d: &mut Decoder<'a>) -> Result<Self, DecodeError> {
-        if d.peek_major()? == MAJOR_UNSIGNED {
+        if d.peek_major()? == Major::Unsigned {
             let v = d.uint()?;
             i64::try_from(v).map_err(|_| DecodeError::OutOfRange)
         } else {
@@ -1371,7 +1600,7 @@ impl<'a> Decode<'a> for u8 {
 
 impl<'a> Decode<'a> for i32 {
     fn decode(d: &mut Decoder<'a>) -> Result<Self, DecodeError> {
-        if d.peek_major()? == MAJOR_UNSIGNED {
+        if d.peek_major()? == Major::Unsigned {
             let v = d.uint()?;
             i32::try_from(v).map_err(|_| DecodeError::OutOfRange)
         } else {
@@ -1383,7 +1612,7 @@ impl<'a> Decode<'a> for i32 {
 
 impl<'a> Decode<'a> for i16 {
     fn decode(d: &mut Decoder<'a>) -> Result<Self, DecodeError> {
-        if d.peek_major()? == MAJOR_UNSIGNED {
+        if d.peek_major()? == Major::Unsigned {
             let v = d.uint()?;
             i16::try_from(v).map_err(|_| DecodeError::OutOfRange)
         } else {
@@ -1395,7 +1624,7 @@ impl<'a> Decode<'a> for i16 {
 
 impl<'a> Decode<'a> for i8 {
     fn decode(d: &mut Decoder<'a>) -> Result<Self, DecodeError> {
-        if d.peek_major()? == MAJOR_UNSIGNED {
+        if d.peek_major()? == Major::Unsigned {
             let v = d.uint()?;
             i8::try_from(v).map_err(|_| DecodeError::OutOfRange)
         } else {
@@ -1493,6 +1722,57 @@ impl<'a> Array<'a> {
         self.len == 0
     }
 
+    /// The array's encoded body: the bytes of its items, borrowed from the
+    /// decoder's input, with the array header excluded.
+    ///
+    /// This is what lets an array be carried through a decode and re-encoded
+    /// without being modelled, which is what an unmodelled or `any`-typed member
+    /// of a generated codec needs.
+    #[must_use]
+    pub const fn as_slice(&self) -> &'a [u8] {
+        self.data
+    }
+
+    /// Iterate over array items, decoding each to `T`.
+    ///
+    /// This is the typed counterpart of [`iter`](Array::iter): where `iter`
+    /// yields an [`Item`] the caller must then match on, this yields `T`
+    /// directly. A generated decoder for a homogeneous array such as
+    /// `[* tstr]` uses it to produce a sequence of the element type instead of
+    /// degrading to untyped items.
+    ///
+    /// Decoding is lazy - no element is decoded until the iterator is advanced -
+    /// and the first element that fails to decode as `T` yields the error and
+    /// ends iteration.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{DecodeError, Decoder, Item};
+    /// # fn main() -> Result<(), DecodeError> {
+    /// let data = [0x82, 0x63, 0x66, 0x6f, 0x6f, 0x63, 0x62, 0x61, 0x72];
+    /// let mut dec = Decoder::new(&data);
+    /// let arr = match dec.decode()? {
+    ///     Item::Array(arr) => arr,
+    ///     _ => return Err(DecodeError::UnexpectedItem),
+    /// };
+    /// let names = arr
+    ///     .iter_decode::<&str>()
+    ///     .collect::<Result<Vec<_>, _>>()?;
+    /// assert_eq!(names, vec!["foo", "bar"]);
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn iter_decode<T: Decode<'a>>(&self) -> ArrayDecodeIter<'a, T> {
+        ArrayDecodeIter {
+            dec: Decoder::new(self.data),
+            remaining: self.len,
+            failed: false,
+            _item: PhantomData,
+        }
+    }
+
     /// Iterate over array items.
     ///
     /// # Examples
@@ -1533,6 +1813,36 @@ impl<'a> Array<'a> {
             dec: Decoder::new(self.data),
             remaining: self.len,
             failed: false,
+        }
+    }
+}
+
+/// Iterator over array items, each decoded to a fixed type `T`.
+///
+/// Returned by [`Array::iter_decode`].
+pub struct ArrayDecodeIter<'a, T> {
+    dec: Decoder<'a>,
+    remaining: u64,
+    failed: bool,
+    // Carried so `T` is constrained without this type behaving as if it owned
+    // or borrowed a `T`.
+    _item: PhantomData<fn() -> T>,
+}
+
+impl<'a, T: Decode<'a>> Iterator for ArrayDecodeIter<'a, T> {
+    type Item = Result<T, DecodeError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.failed || self.remaining == 0 {
+            return None;
+        }
+        self.remaining -= 1;
+        match T::decode(&mut self.dec) {
+            Ok(value) => Some(Ok(value)),
+            Err(err) => {
+                self.failed = true;
+                Some(Err(err))
+            }
         }
     }
 }
@@ -1612,6 +1922,55 @@ impl<'a> Map<'a> {
         self.len == 0
     }
 
+    /// The map's encoded body: the bytes of its keys and values, borrowed from
+    /// the decoder's input, with the map header excluded.
+    ///
+    /// This is what lets a map be carried through a decode and re-encoded
+    /// without being modelled, which is what an unmodelled or `any`-typed member
+    /// of a generated codec needs.
+    #[must_use]
+    pub const fn as_slice(&self) -> &'a [u8] {
+        self.data
+    }
+
+    /// Iterate over map pairs, decoding each key to `K` and each value to `V`.
+    ///
+    /// This is the typed counterpart of [`iter`](Map::iter). A generated decoder
+    /// for a map with a single type-based key and value entry, such as
+    /// `{* tstr => int}`, uses it rather than matching every pair by hand.
+    ///
+    /// Decoding is lazy - no pair is decoded until the iterator is advanced -
+    /// and the first pair that fails to decode yields the error and ends
+    /// iteration.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{DecodeError, Decoder, Item};
+    /// # fn main() -> Result<(), DecodeError> {
+    /// let data = [0xa1, 0x63, 0x66, 0x6f, 0x6f, 0x01];
+    /// let mut dec = Decoder::new(&data);
+    /// let map = match dec.decode()? {
+    ///     Item::Map(map) => map,
+    ///     _ => return Err(DecodeError::UnexpectedItem),
+    /// };
+    /// let pairs = map
+    ///     .iter_decode::<&str, u64>()
+    ///     .collect::<Result<Vec<_>, _>>()?;
+    /// assert_eq!(pairs, vec![("foo", 1)]);
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn iter_decode<K: Decode<'a>, V: Decode<'a>>(&self) -> MapDecodeIter<'a, K, V> {
+        MapDecodeIter {
+            dec: Decoder::new(self.data),
+            remaining: self.len,
+            failed: false,
+            _pair: PhantomData,
+        }
+    }
+
     /// Iterate over map pairs.
     ///
     /// # Examples
@@ -1659,6 +2018,44 @@ impl<'a> Map<'a> {
             dec: Decoder::new(self.data),
             remaining: self.len,
             failed: false,
+        }
+    }
+}
+
+/// Iterator over map pairs, each decoded to a fixed key type `K` and value
+/// type `V`.
+///
+/// Returned by [`Map::iter_decode`].
+pub struct MapDecodeIter<'a, K, V> {
+    dec: Decoder<'a>,
+    remaining: u64,
+    failed: bool,
+    // Carried so `K` and `V` are constrained without this type behaving as if it
+    // owned or borrowed either.
+    _pair: PhantomData<fn() -> (K, V)>,
+}
+
+impl<'a, K: Decode<'a>, V: Decode<'a>> Iterator for MapDecodeIter<'a, K, V> {
+    type Item = Result<(K, V), DecodeError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.failed || self.remaining == 0 {
+            return None;
+        }
+        self.remaining -= 1;
+        let key = match K::decode(&mut self.dec) {
+            Ok(key) => key,
+            Err(err) => {
+                self.failed = true;
+                return Some(Err(err));
+            }
+        };
+        match V::decode(&mut self.dec) {
+            Ok(value) => Some(Ok((key, value))),
+            Err(err) => {
+                self.failed = true;
+                Some(Err(err))
+            }
         }
     }
 }
@@ -1772,6 +2169,16 @@ impl<'a> TaggedItem<'a> {
     pub fn item(&self) -> Result<Item<'a>, DecodeError> {
         let mut dec = Decoder::new(self.data);
         dec.decode()
+    }
+
+    /// The encoded bytes of the tagged item's inner value, borrowed from the
+    /// decoder's input, with the tag's own header excluded.
+    ///
+    /// This is what lets a tagged item be carried through a decode and
+    /// re-encoded without its content being modelled.
+    #[must_use]
+    pub const fn as_slice(&self) -> &'a [u8] {
+        self.data
     }
 
     /// Decode the tagged item's inner value, also returning its byte range

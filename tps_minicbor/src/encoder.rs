@@ -11,9 +11,13 @@
 //! - The [`EncodeItem`] trait provides implementations for encoding many Rust types
 
 use crate::{
-    DEFAULT_NESTING_DEPTH, EncodeError, MAJOR_ARRAY, MAJOR_BYTES, MAJOR_MAP, MAJOR_NEGATIVE,
-    MAJOR_SIMPLE, MAJOR_TAG, MAJOR_TEXT, MAJOR_UNSIGNED, MAX_HEADER_LEN,
+    Array, DEFAULT_NESTING_DEPTH, EncodeError, Item, MAJOR_ARRAY, MAJOR_BYTES, MAJOR_MAP,
+    MAJOR_NEGATIVE, MAJOR_SIMPLE, MAJOR_TAG, MAJOR_TEXT, MAJOR_UNSIGNED, MAX_HEADER_LEN, Map,
+    TaggedItem,
 };
+
+#[cfg(feature = "float")]
+use crate::Float;
 
 #[cfg(feature = "float")]
 use half::f16;
@@ -421,6 +425,98 @@ impl<'a, const N: usize> Encoder<'a, N> {
         })
     }
 
+    /// Begin a map whose keys the caller guarantees are already in RFC 8949
+    /// section 4.2.1 bytewise order.
+    ///
+    /// This is the zero-cost route to deterministic map encoding. [`map`](Encoder::map)
+    /// on a deterministic encoder sorts the finished entries, which needs a
+    /// scratch buffer as large as the output and an insertion sort over the
+    /// encoded bytes. A presorted map instead needs one key comparison per
+    /// adjacent pair and no scratch at all, so it is usable on a plain
+    /// [`new`](Encoder::new) encoder and on `no_std` targets.
+    ///
+    /// The order is verified, not assumed: keys out of order are rejected rather
+    /// than quietly emitted. Because canonical order is strict, the check also
+    /// detects duplicate keys.
+    ///
+    /// Code generated from a schema whose map keys are all literals can sort
+    /// them when the code is generated and emit them in that order, which is why
+    /// this path exists. Optional members do not spoil it, since a subsequence
+    /// of a sorted sequence is still sorted.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::KeysNotSorted`] if a key is smaller than the key before
+    /// it, [`EncodeError::DuplicateKey`] if two keys are equal. Both are
+    /// reported by [`MapBuilder::end`], since that is where the entries are
+    /// complete.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{EncodeError, Encoder};
+    /// # fn main() -> Result<(), EncodeError> {
+    /// let mut buf = [0u8; 16];
+    /// let mut enc = Encoder::<4>::new(&mut buf);
+    /// let mut map = enc.map_presorted()?;
+    /// map.insert_key_value("a", 1u8)?;
+    /// map.insert_key_value("b", 2u8)?;
+    /// map.end()?;
+    /// assert_eq!(enc.encoded(), &[0xa2, 0x61, 0x61, 0x01, 0x61, 0x62, 0x02]);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn map_presorted(&mut self) -> Result<MapBuilder<'a, '_, N>, EncodeError> {
+        self.begin_map_inner(None, true)?;
+        Ok(MapBuilder {
+            enc: self,
+            close_tag: false,
+        })
+    }
+
+    /// Begin a map with an expected number of pairs whose keys the caller
+    /// guarantees are already in RFC 8949 section 4.2.1 bytewise order.
+    ///
+    /// See [`map_presorted`](Encoder::map_presorted) for why this path exists and
+    /// [`map_with_len`](Encoder::map_with_len) for the pair-count check.
+    ///
+    /// # Errors
+    ///
+    /// As [`map_presorted`](Encoder::map_presorted), plus
+    /// [`EncodeError::InvalidValue`] if the number of pairs written does not
+    /// match `len`.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use tps_minicbor::{EncodeError, Encoder};
+    /// # fn main() -> Result<(), EncodeError> {
+    /// let mut buf = [0u8; 16];
+    /// let mut enc = Encoder::<4>::new(&mut buf);
+    /// let mut map = enc.map_with_len_presorted(2)?;
+    /// map.insert_key_value(1u8, "x")?;
+    /// map.insert_key_value("a", "y")?;
+    /// map.end()?;
+    /// // Integer key 1 sorts before text key "a": canonical order is on the
+    /// // encoded key bytes, so the major type leads.
+    /// assert_eq!(
+    ///     enc.encoded(),
+    ///     &[0xa2, 0x01, 0x61, 0x78, 0x61, 0x61, 0x61, 0x79]
+    /// );
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn map_with_len_presorted(
+        &mut self,
+        len: u64,
+    ) -> Result<MapBuilder<'a, '_, N>, EncodeError> {
+        self.begin_map_inner(Some(len), true)?;
+        Ok(MapBuilder {
+            enc: self,
+            close_tag: false,
+        })
+    }
+
     /// Tag a CBOR item. It is an error to attempt to tag more than one item.
     ///
     /// # Examples
@@ -442,21 +538,60 @@ impl<'a, const N: usize> Encoder<'a, N> {
         Ok(TagBuilder { enc: self })
     }
 
-    // Write Major Type 0 and encode an unsigned integer value.
-    fn uint(&mut self, value: u64) -> Result<(), EncodeError> {
+    /// Write a CBOR unsigned integer (Major Type 0), using the preferred
+    /// serialization for its magnitude.
+    ///
+    /// This and the other primitive writers on `Encoder` - [`nint`](Encoder::nint),
+    /// [`bytes`](Encoder::bytes), [`text`](Encoder::text), [`bool`](Encoder::bool),
+    /// [`null`](Encoder::null), [`undefined`](Encoder::undefined) and
+    /// [`simple`](Encoder::simple) - exist so that an [`EncodeItem`]
+    /// implementation can write a value directly, and each has a [`Sizer`] method
+    /// of the same name that accounts for exactly the bytes it writes. A
+    /// generated `size`/`encode` pair can therefore be written as the same
+    /// sequence of calls against the two receivers.
+    ///
+    /// These write bytes and nothing else: the enclosing container's item count
+    /// is maintained by [`insert`](Encoder::insert), which is what invokes
+    /// [`EncodeItem::encode`]. Call them from an `EncodeItem::encode` body, not
+    /// directly on an `Encoder` that has an array or map open, or the container's
+    /// length will not account for what was written.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::OutOfSpace`] if the output buffer is exhausted and the
+    /// encoder was not created with [`new_with_overflow`](Encoder::new_with_overflow).
+    pub fn uint(&mut self, value: u64) -> Result<(), EncodeError> {
         self.write_header(MAJOR_UNSIGNED, value)
     }
 
-    // Write Major Type 1 and encode a negative integer value.
-    // !value as u64 computes -v-1 without overflow, handling i64::MIN correctly.
-    fn neg_int(&mut self, value: i64) -> Result<(), EncodeError> {
+    /// Write a CBOR negative integer (Major Type 1), using the preferred
+    /// serialization for its magnitude.
+    ///
+    /// See [`uint`](Encoder::uint) for how these primitives relate to [`Sizer`]
+    /// and to container bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::InvalidValue`] if `value` is not negative - major type 1
+    /// encodes only negative integers, and a non-negative one belongs in
+    /// [`uint`](Encoder::uint). [`EncodeError::OutOfSpace`] as for
+    /// [`uint`](Encoder::uint).
+    pub fn nint(&mut self, value: i64) -> Result<(), EncodeError> {
         if value >= 0 {
             return Err(EncodeError::InvalidValue);
         }
+        // !value as u64 computes -v-1 without overflow, handling i64::MIN correctly.
         self.write_header(MAJOR_NEGATIVE, !value as u64)
     }
 
-    /// Write a bytestring (Major Type 3).
+    /// Write a byte string (Major Type 2).
+    ///
+    /// See [`uint`](Encoder::uint) for how these primitives relate to [`Sizer`]
+    /// and to container bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::OutOfSpace`] as for [`uint`](Encoder::uint).
     pub fn bytes(&mut self, bytes: &[u8]) -> Result<(), EncodeError> {
         self.write_header(MAJOR_BYTES, bytes.len() as u64)?;
         for b in bytes {
@@ -468,10 +603,17 @@ impl<'a, const N: usize> Encoder<'a, N> {
         Ok(())
     }
 
-    /// Write a text string (Major Type 4).
+    /// Write a text string (Major Type 3).
     ///
     /// The written value is not checked to be valid UTF-8 as Rust str type does not allow creation
     /// of invalid values. Additional checks would thus be superfluous.
+    ///
+    /// See [`uint`](Encoder::uint) for how these primitives relate to [`Sizer`]
+    /// and to container bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::OutOfSpace`] as for [`uint`](Encoder::uint).
     pub fn text(&mut self, text: &str) -> Result<(), EncodeError> {
         self.write_header(MAJOR_TEXT, text.len() as u64)?;
         for b in text.as_bytes() {
@@ -483,24 +625,56 @@ impl<'a, const N: usize> Encoder<'a, N> {
         Ok(())
     }
 
-    // Encode a boolean value (as a Simple).
-    fn bool(&mut self, value: bool) -> Result<(), EncodeError> {
+    /// Write a boolean as the simple value `true` or `false` (Major Type 7).
+    ///
+    /// See [`uint`](Encoder::uint) for how these primitives relate to [`Sizer`]
+    /// and to container bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::OutOfSpace`] as for [`uint`](Encoder::uint).
+    pub fn bool(&mut self, value: bool) -> Result<(), EncodeError> {
         let v = if value { 0xf5 } else { 0xf4 };
         self.write_byte(v)
     }
 
-    // Encode a null value (as a Simple).
-    fn null(&mut self) -> Result<(), EncodeError> {
+    /// Write the simple value `null` (Major Type 7).
+    ///
+    /// See [`uint`](Encoder::uint) for how these primitives relate to [`Sizer`]
+    /// and to container bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::OutOfSpace`] as for [`uint`](Encoder::uint).
+    pub fn null(&mut self) -> Result<(), EncodeError> {
         self.write_byte(0xf6)
     }
 
-    // Encode the undefined value as a Simple.
-    fn undefined(&mut self) -> Result<(), EncodeError> {
+    /// Write the simple value `undefined` (Major Type 7).
+    ///
+    /// See [`uint`](Encoder::uint) for how these primitives relate to [`Sizer`]
+    /// and to container bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::OutOfSpace`] as for [`uint`](Encoder::uint).
+    pub fn undefined(&mut self) -> Result<(), EncodeError> {
         self.write_byte(0xf7)
     }
 
-    // Encode a simple numeric value (checked to be 0..19, 32..255).
-    fn simple(&mut self, value: u8) -> Result<(), EncodeError> {
+    /// Write a simple value by number (Major Type 7).
+    ///
+    /// See [`uint`](Encoder::uint) for how these primitives relate to [`Sizer`]
+    /// and to container bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// [`EncodeError::InvalidValue`] for `value` in `20..=31`, which have no
+    /// well-formed encoding: RFC 8949 section 3.3 reserves them, 20 to 23 being
+    /// the one-byte `false`, `true`, `null` and `undefined` and 24 to 31 being
+    /// reserved two-byte forms. [`EncodeError::OutOfSpace`] as for
+    /// [`uint`](Encoder::uint).
+    pub fn simple(&mut self, value: u8) -> Result<(), EncodeError> {
         match value {
             0..=19 => self.write_byte((MAJOR_SIMPLE << 5) | value),
             // RFC 8949 section 3.3 / Appendix F: values 20..=31 have no well-formed
@@ -685,6 +859,36 @@ impl<'a, const N: usize> Encoder<'a, N> {
         Ok(())
     }
 
+    // Write a run of already-encoded CBOR bytes verbatim. Used only by the
+    // pass-through `EncodeItem` implementations for the decoder's view types.
+    fn write_raw(&mut self, bytes: &[u8]) -> Result<(), EncodeError> {
+        for b in bytes {
+            self.write_byte(*b)?;
+        }
+        Ok(())
+    }
+
+    // True when a pass-through subtree must be re-encoded structurally rather
+    // than copied byte for byte.
+    //
+    // Determinism is a property of how the encoder was constructed, not of the
+    // `deterministic_encoding` feature: only `Encoder::new_deterministic` sets a
+    // deterministic scratch buffer. A deterministic encoder has to re-encode,
+    // because map entries are sorted by `end_map`, which only runs for maps this
+    // encoder itself opened - copying a subtree's bytes would leave any map
+    // nested inside it unsorted. A non-deterministic encoder copies, which is
+    // free and reproduces the input bytes exactly.
+    fn reencodes_subtrees(&self) -> bool {
+        #[cfg(feature = "deterministic_encoding")]
+        {
+            self.deterministic_scratch.is_some()
+        }
+        #[cfg(not(feature = "deterministic_encoding"))]
+        {
+            false
+        }
+    }
+
     // Write a u64 as a big-endian value.
     fn write_be(&mut self, value: u64, bytes: usize) -> Result<(), EncodeError> {
         let be = value.to_be_bytes();
@@ -721,6 +925,7 @@ impl<'a, const N: usize> Encoder<'a, N> {
             kind: ContainerKind::Array,
             map_expect_key: true,
             expected_len,
+            presorted: false,
         };
         self.depth += 1;
         Ok(())
@@ -761,6 +966,17 @@ impl<'a, const N: usize> Encoder<'a, N> {
 
     // Begin creation of a CBOR map. Start a new nesting level and reserve header space.
     fn begin_map(&mut self, expected_len: Option<u64>) -> Result<(), EncodeError> {
+        self.begin_map_inner(expected_len, false)
+    }
+
+    // Begin creation of a map. `presorted` records the caller's guarantee that
+    // keys will arrive in canonical order, which `end_map` verifies instead of
+    // sorting.
+    fn begin_map_inner(
+        &mut self,
+        expected_len: Option<u64>,
+        presorted: bool,
+    ) -> Result<(), EncodeError> {
         if self.depth == self.max_depth {
             return Err(EncodeError::NestingTooDeep);
         }
@@ -786,6 +1002,7 @@ impl<'a, const N: usize> Encoder<'a, N> {
             kind: ContainerKind::Map,
             map_expect_key: true,
             expected_len,
+            presorted,
         };
         self.depth += 1;
         Ok(())
@@ -822,20 +1039,27 @@ impl<'a, const N: usize> Encoder<'a, N> {
         // checks are skipped for spans that reach past `buf.len()` — documented as a narrow,
         // harmless limitation on `Encoder::new_with_overflow`, since the overall encode always
         // fails in that scenario regardless of which error variant would otherwise be reported.
-        #[cfg(feature = "deterministic_encoding")]
-        if let Some(scratch) = self.deterministic_scratch.as_deref_mut() {
-            // sort_map_entries also detects duplicates. Deterministic encoding is only usable
-            // with `Encoder::new_deterministic`, which never has an overflow scratch, so a
-            // logically-overflowing map here always errors; skip the sort/dup check just as
-            // `check_duplicate_keys` below would.
-            if data_end <= self.buf.len() {
-                sort_map_entries(self.buf, data_start, data_end, frame.count, scratch)?;
+        if frame.presorted {
+            // The caller promised canonical key order, so verify it linearly
+            // rather than sorting. No scratch buffer is needed, and because the
+            // required order is strict this also detects duplicates.
+            self.check_keys_sorted(data_start, data_end, frame.count)?;
+        } else {
+            #[cfg(feature = "deterministic_encoding")]
+            {
+                if let Some(scratch) = self.deterministic_scratch.as_deref_mut() {
+                    // sort_map_entries also detects duplicates. Deterministic encoding is only
+                    // usable with `Encoder::new_deterministic`, which never has an overflow
+                    // scratch, so a logically-overflowing map here always errors; skip the
+                    // sort/dup check just as `check_duplicate_keys` would.
+                    if data_end <= self.buf.len() {
+                        sort_map_entries(self.buf, data_start, data_end, frame.count, scratch)?;
+                    }
+                } else {
+                    self.check_duplicate_keys(data_start, data_end, frame.count)?;
+                }
             }
-        }
-        #[cfg(not(feature = "deterministic_encoding"))]
-        self.check_duplicate_keys(data_start, data_end, frame.count)?;
-        #[cfg(feature = "deterministic_encoding")]
-        if self.deterministic_scratch.is_none() {
+            #[cfg(not(feature = "deterministic_encoding"))]
             self.check_duplicate_keys(data_start, data_end, frame.count)?;
         }
         if frame.header_reserved {
@@ -870,6 +1094,7 @@ impl<'a, const N: usize> Encoder<'a, N> {
             kind: ContainerKind::Tag,
             map_expect_key: true,
             expected_len: None,
+            presorted: false,
         };
         self.depth += 1;
         Ok(())
@@ -1393,6 +1618,15 @@ impl TryFrom<u8> for Simple {
 /// - A function to encode the instance into a CBOR buffer.
 pub trait EncodeItem {
     /// Compute the encoded byte length into a [`Sizer`].
+    ///
+    /// The count must never be smaller than the number of bytes
+    /// [`encode`](EncodeItem::encode) will write, since callers use it to decide
+    /// whether a buffer is large enough. It is allowed to be larger: the
+    /// pass-through implementations for the decoder's view types over-count when
+    /// the borrowed bytes are not in preferred form and a deterministic encoder
+    /// rewrites them. A caller that over-counts simply sizes a larger buffer
+    /// than it needed; the encode functions return the number of bytes actually
+    /// written.
     fn size(&self, s: &mut Sizer) -> Result<(), EncodeError>;
     /// Write the CBOR encoding into `e`.
     fn encode<const N: usize>(&self, e: &mut Encoder<'_, N>) -> Result<(), EncodeError>;
@@ -1506,7 +1740,7 @@ impl EncodeItem for i64 {
         if *self >= 0 {
             e.uint(*self as u64)
         } else {
-            e.neg_int(*self)
+            e.nint(*self)
         }
     }
 }
@@ -1632,6 +1866,144 @@ impl EncodeItem for str {
 
     fn encode<const N: usize>(&self, e: &mut Encoder<'_, N>) -> Result<(), EncodeError> {
         e.text(self)
+    }
+}
+
+/******************************************************************************
+ * Pass-through encoding of the decoder's view types
+ ******************************************************************************/
+// These four implementations close the loop between decoding and encoding: every
+// type the decoder can produce can be handed straight back to an encoder. A
+// generated codec needs this wherever the schema has something it does not model
+// - an `any`-typed member, an extensible map's extra entries, a construct the
+// generator could not translate - because without it the decode-side and
+// encode-side type sets are disjoint and no decode-then-re-encode path exists.
+//
+// Each `encode` has two paths, chosen by the encoder from its own configuration
+// so that a caller never has to:
+//
+// - A non-deterministic encoder writes a fresh header and copies the subtree's
+//   bytes verbatim. This costs nothing beyond the copy and reproduces the input
+//   byte for byte, which the diagnostic-notation tooling relies on.
+// - A deterministic encoder walks the subtree and re-encodes it through the
+//   ordinary builders, so that every map inside it is opened and closed by this
+//   encoder and therefore sorted by `end_map`. Recursion is bounded by the
+//   encoder's own frame stack: too deep a subtree fails with
+//   `EncodeError::NestingTooDeep` rather than exhausting the stack.
+//
+// Two consequences of the deterministic path are worth stating plainly. It can
+// reject input the decoder accepted, with `EncodeError::DuplicateKey`, since RFC
+// 8949 section 5.6 makes duplicate map keys invalid but this decoder does not
+// check for them. And it rewrites any header that was not in preferred form, so
+// the output bytes may differ from the input even where the structure does not.
+// A structure whose exact bytes must survive - anything signed - belongs in a
+// byte string, which is the approach COSE already takes.
+//
+// `size` is therefore exact on the copying path and an upper bound on the
+// re-encoding path, never an under-estimate, so a two-pass caller always sizes a
+// large enough buffer.
+
+impl EncodeItem for Array<'_> {
+    fn size(&self, s: &mut Sizer) -> Result<(), EncodeError> {
+        s.array_len(self.len())?;
+        s.add(self.as_slice().len())
+    }
+
+    fn encode<const N: usize>(&self, e: &mut Encoder<'_, N>) -> Result<(), EncodeError> {
+        if e.reencodes_subtrees() {
+            e.begin_array(Some(self.len()))?;
+            for item in self.iter() {
+                e.insert(item.map_err(EncodeError::MalformedItem)?)?;
+            }
+            e.end_array()
+        } else {
+            e.write_header(MAJOR_ARRAY, self.len())?;
+            e.write_raw(self.as_slice())
+        }
+    }
+}
+
+impl EncodeItem for Map<'_> {
+    fn size(&self, s: &mut Sizer) -> Result<(), EncodeError> {
+        s.map_len(self.len())?;
+        s.add(self.as_slice().len())
+    }
+
+    fn encode<const N: usize>(&self, e: &mut Encoder<'_, N>) -> Result<(), EncodeError> {
+        if e.reencodes_subtrees() {
+            e.begin_map(Some(self.len()))?;
+            for pair in self.iter() {
+                let (key, value) = pair.map_err(EncodeError::MalformedItem)?;
+                e.insert(key)?;
+                e.insert(value)?;
+            }
+            e.end_map()
+        } else {
+            e.write_header(MAJOR_MAP, self.len())?;
+            e.write_raw(self.as_slice())
+        }
+    }
+}
+
+impl EncodeItem for TaggedItem<'_> {
+    fn size(&self, s: &mut Sizer) -> Result<(), EncodeError> {
+        s.add(header_len(self.tag))?;
+        s.add(self.as_slice().len())
+    }
+
+    fn encode<const N: usize>(&self, e: &mut Encoder<'_, N>) -> Result<(), EncodeError> {
+        if e.reencodes_subtrees() {
+            e.begin_tag(self.tag)?;
+            e.insert(self.item().map_err(EncodeError::MalformedItem)?)?;
+            e.end_tag()
+        } else {
+            e.write_tag_header(self.tag)?;
+            e.write_raw(self.as_slice())
+        }
+    }
+}
+
+impl EncodeItem for Item<'_> {
+    fn size(&self, s: &mut Sizer) -> Result<(), EncodeError> {
+        match self {
+            Item::Unsigned(v) => s.uint(*v),
+            Item::Negative(v) => s.nint(*v),
+            Item::Bytes(b) => s.bytes(b),
+            Item::Text(t) => s.text(t),
+            Item::Array(a) => a.size(s),
+            Item::Map(m) => m.size(s),
+            Item::Tag(t) => t.size(s),
+            Item::Bool(_) | Item::Null | Item::Undefined => s.add(1),
+            Item::Simple(v) => Simple::new(*v)?.size(s),
+            #[cfg(feature = "float")]
+            Item::Float(f) => match f {
+                Float::F16(_) => s.add(3),
+                Float::F32(_) => s.add(5),
+                Float::F64(_) => s.add(9),
+            },
+        }
+    }
+
+    fn encode<const N: usize>(&self, e: &mut Encoder<'_, N>) -> Result<(), EncodeError> {
+        match self {
+            Item::Unsigned(v) => e.uint(*v),
+            Item::Negative(v) => e.nint(*v),
+            Item::Bytes(b) => e.bytes(b),
+            Item::Text(t) => e.text(t),
+            Item::Array(a) => a.encode(e),
+            Item::Map(m) => m.encode(e),
+            Item::Tag(t) => t.encode(e),
+            Item::Bool(v) => e.bool(*v),
+            Item::Null => e.null(),
+            Item::Undefined => e.undefined(),
+            Item::Simple(v) => e.simple(*v),
+            #[cfg(feature = "float")]
+            Item::Float(f) => match f {
+                Float::F16(bits) => e.write_float16(*bits),
+                Float::F32(bits) => e.write_float32(*bits),
+                Float::F64(bits) => e.write_float64(*bits),
+            },
+        }
     }
 }
 
@@ -1828,6 +2200,9 @@ struct ContainerFrame {
     /// Are we expecting a map key next? (Only valid for maps where keys and values must be paired)
     map_expect_key: bool,
     expected_len: Option<u64>,
+    /// Did the caller guarantee that this map's keys arrive in canonical order?
+    /// Only meaningful for maps; see [`Encoder::map_presorted`].
+    presorted: bool,
 }
 
 /// Used in the `kind` field of a [`ContainerFrame`] to indicate the type of container nested
@@ -1850,6 +2225,7 @@ impl ContainerFrame {
             kind: ContainerKind::Array,
             map_expect_key: true,
             expected_len: None,
+            presorted: false,
         }
     }
 }
@@ -1891,7 +2267,10 @@ pub fn encode<T: EncodeItem>(value: &T, out: &mut [u8]) -> Result<usize, EncodeE
     }
     let mut e = Encoder::<DEFAULT_NESTING_DEPTH>::new(out);
     value.encode(&mut e)?;
-    if e.len() != s.len() {
+    // Writing more than was planned means the size pass under-counted and the
+    // buffer check above was unsound, so refuse. Writing less is permitted; see
+    // `EncodeItem::size`.
+    if e.len() > s.len() {
         return Err(EncodeError::InvalidValue);
     }
     Ok(e.len())
@@ -1934,7 +2313,11 @@ pub fn encode_deterministic<T: EncodeItem>(
     }
     let mut e = Encoder::<DEFAULT_NESTING_DEPTH>::new_deterministic(out, scratch)?;
     value.encode(&mut e)?;
-    if e.len() != s.len() {
+    // As in `encode`: only an under-count is unsound. A pass-through subtree
+    // whose borrowed bytes were not in preferred form legitimately encodes
+    // shorter than it was sized, because a deterministic encoder must rewrite
+    // those headers.
+    if e.len() > s.len() {
         return Err(EncodeError::InvalidValue);
     }
     Ok(e.len())
@@ -2174,6 +2557,69 @@ impl<'a, const N: usize> Encoder<'a, N> {
     // `EncodeError::OutOfSpace` for the encode regardless, so which error variant would
     // otherwise have been reported does not affect the correctness of any (non-existent)
     // successful output.
+    // Compare two logical byte ranges bytewise-lexicographically, which is the
+    // ordering RFC 8949 section 4.2.1 puts on encoded map keys: equivalent to
+    // `left.cmp(right)` on the two slices, including the shorter-is-smaller
+    // tiebreak when one is a prefix of the other. `None` if any byte is not
+    // backed by the output buffer or its overflow scratch.
+    fn logical_bytes_cmp(
+        &self,
+        left_start: usize,
+        left_len: usize,
+        right_start: usize,
+        right_len: usize,
+    ) -> Option<core::cmp::Ordering> {
+        let overflow = self.overflow_scratch.as_deref();
+        for i in 0..left_len.min(right_len) {
+            let left = logical_read_at(self.buf, overflow, left_start + i)?;
+            let right = logical_read_at(self.buf, overflow, right_start + i)?;
+            if left != right {
+                return Some(left.cmp(&right));
+            }
+        }
+        Some(left_len.cmp(&right_len))
+    }
+
+    // Verify that a map's keys are in strictly ascending RFC 8949 section 4.2.1
+    // order. This is the presorted path: one comparison per adjacent pair, no
+    // scratch buffer, no allocation and no bound on the number of entries. Since
+    // the required order is strict, equal adjacent keys are duplicates.
+    fn check_keys_sorted(
+        &self,
+        data_start: usize,
+        data_end: usize,
+        pair_count: u64,
+    ) -> Result<(), EncodeError> {
+        // As in `check_duplicate_keys`: a map whose content reaches past the
+        // available bytes cannot be inspected, and the encode as a whole fails
+        // with `OutOfSpace` regardless.
+        if data_end > self.logical_available_len() {
+            return Ok(());
+        }
+        let mut pos = data_start;
+        let mut previous: Option<(usize, usize)> = None;
+        for _ in 0..pair_count {
+            let key_len = self.logical_item_len(pos, data_end)?;
+            if let Some((prev_start, prev_len)) = previous {
+                match self
+                    .logical_bytes_cmp(prev_start, prev_len, pos, key_len)
+                    .ok_or(EncodeError::InvalidValue)?
+                {
+                    core::cmp::Ordering::Less => {}
+                    core::cmp::Ordering::Equal => return Err(EncodeError::DuplicateKey),
+                    core::cmp::Ordering::Greater => return Err(EncodeError::KeysNotSorted),
+                }
+            }
+            previous = Some((pos, key_len));
+            pos = pos.checked_add(key_len).ok_or(EncodeError::InvalidValue)?;
+            let value_len = self.logical_item_len(pos, data_end)?;
+            pos = pos
+                .checked_add(value_len)
+                .ok_or(EncodeError::InvalidValue)?;
+        }
+        Ok(())
+    }
+
     fn check_duplicate_keys(
         &self,
         data_start: usize,

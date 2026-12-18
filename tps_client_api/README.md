@@ -3,18 +3,22 @@
 This crate contains a reference implementation for the GlobalPlatform
 Trusted Platform Services API.
 
-> **Work In Progress**: This crate is a Work In Progress, and as such is far
-> from supporting all of the features intended.
+The crate implements the whole of the Rust-side API surface described below, and is complete
+through Phase 6 of `specifications/TPS_CLIENT_API_PLAN.md` — which is the living plan, decision
+record and errata list for this work, and the place to look for what remains.
 
-At the time of writing, this crate is suitable for compilation on desktop
-class machines to allow an understanding of how the APIs work, and for
-development and specification of services.
+It builds and runs both on desktop-class machines (with the `std` feature, for understanding the
+APIs and for developing and specifying services) and bare-metal on constrained devices. The
+bare-metal path is not a projection: `tock/` runs this crate unmodified as a TockOS process
+against the ROT13 service in a second process over Tock IPC, with an automated round-trip test on
+the OpenTitan/Ibex `earlgrey-cw310` board under QEMU, and build/package/flash tooling for the
+Raspberry Pi Pico.
 
-It is intended to develop into a production quality framework for constrained
-devices running bare-metal or under RTOS as well as for more fully-featured
-environments supporting allocators and richer libraries.
-
-The present implementation should compile for `no_std` environments.
+`no_std` is the default configuration and is checked by
+`cargo check -p tps_client_common -p tps_error -p tps_connector -p tps_client_api`. A `no_std`
+consumer must register a `critical_section::Impl` of its own — the global service store needs one
+at link time, and the `std` feature is what supplies it on a host. See the comments in
+`Cargo.toml` and `tock/tock_rot13_client` for a worked example.
 
 ## License
 
@@ -58,10 +62,24 @@ a caller-owned `&mut [u8]` performs the equivalent of the spec's
 message size), per Annex A.3.2's informative `SafeMessageBuf` sketch. This
 removes the need for Rust callers to invoke initialize/finalize explicitly.
 
+## Features
+
+- `std` — host-side testing and tooling. Forwards to the `std` feature of every dependency that
+  has one, including `critical-section/std`, which registers the `critical_section::Impl` that the
+  global service store needs at link time.
+- `trace` — function entry/exit tracing of the Rust API via `func_trace`, at 16 call sites.
+  Implies `std`. Note that `tps_client_c` deliberately has no such feature: `func_trace`'s macro
+  is built on `syn` 1.0, which cannot parse edition 2024's `#[unsafe(no_mangle)]`, and every
+  function that crate exports carries one. The Rust layer is in any case where the traced argument
+  values mean something; at the C ABI they are raw pointers.
+
 ## Current limitations
 
-
-- Not yet working on embedded platforms.
-- Current implementation is not optimized for multi-threaded environments.
-- Only tested with a single connector instance so far.
-- Almost certainly some error conditions not covered correctly. 
+- One connector at a time, when statically linked. `CONNECTORS` has three slots, but static
+  linking admits only one definition of the `TPSC_GetConnectorAPI` symbol, so only the first is
+  filled. A build with several connectors needs either distinct exported names per connector or
+  dynamic linking with `dlopen`/`dlsym`; see the `services.rs` doc comment on `connectors()`.
+- Single-threaded and synchronous throughout, and not optimized for multi-threaded environments.
+  This is what makes `cancel_transaction` a no-op in practice.
+- Error-path coverage is reviewed rather than exhaustive; `CODE_REVIEW_CAMPAIGN.md` records what
+  has been checked against the specification and what has not.

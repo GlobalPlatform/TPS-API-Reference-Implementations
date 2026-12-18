@@ -5,7 +5,7 @@
 /// Support for the standard CBOR tags defined in RFC 8949, section 3.4.
 pub mod standard_tags {
     use crate::{
-        Decode, DecodeError, EncodeError, EncodeItem, Encoder, Item, Sizer, Tag, TaggedItem,
+        Decode, DecodeError, EncodeError, EncodeItem, Encoder, Item, Major, Sizer, Tag, TaggedItem,
     };
 
     #[cfg(feature = "float")]
@@ -54,7 +54,9 @@ pub mod standard_tags {
 
     fn decode_tagged_item(tagged: TaggedItem, expected_tag: u64) -> Result<Item, DecodeError> {
         if tagged.tag != expected_tag {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            // Wrong tag number. The item is a tag either way, so there is no major
+            // type to report: what is wrong is the item, not its type.
+            return Err(DecodeError::UnexpectedItem);
         }
         tagged.item()
     }
@@ -78,7 +80,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_DATETIME)? {
                 Item::Text(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Text)),
             }
         }
     }
@@ -117,14 +119,15 @@ pub mod standard_tags {
             let item = decode_tagged_item(tagged, TAG_EPOCH)?;
             match item {
                 Item::Unsigned(value) => {
-                    let value =
-                        i64::try_from(value).map_err(|_| DecodeError::InvalidAdditionalInfo)?;
+                    let value = i64::try_from(value).map_err(|_| DecodeError::OutOfRange)?;
                     Ok(EpochTime::Int(value))
                 }
                 Item::Negative(value) => Ok(EpochTime::Int(value)),
                 #[cfg(feature = "float")]
                 Item::Float(value) => Ok(EpochTime::Float(float_to_f64(value))),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                // An epoch time admits major types 0, 1 and, with `float`, 7.
+                // `TypeMismatch::expected` names the first of them.
+                other => Err(other.mismatch(Major::Unsigned)),
             }
         }
     }
@@ -148,7 +151,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_POS_BIGNUM)? {
                 Item::Bytes(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Bytes)),
             }
         }
     }
@@ -173,7 +176,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_NEG_BIGNUM)? {
                 Item::Bytes(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Bytes)),
             }
         }
     }
@@ -218,22 +221,22 @@ pub mod standard_tags {
     fn bigint_from_item(item: Item) -> Result<BigInt, DecodeError> {
         match item {
             Item::Unsigned(value) => {
-                let value = i64::try_from(value).map_err(|_| DecodeError::InvalidAdditionalInfo)?;
+                let value = i64::try_from(value).map_err(|_| DecodeError::OutOfRange)?;
                 Ok(BigInt::Small(value))
             }
             Item::Negative(value) => Ok(BigInt::Small(value)),
             Item::Tag(tagged) => match tagged.tag {
                 TAG_POS_BIGNUM => match tagged.item()? {
                     Item::Bytes(bytes) => Ok(BigInt::Positive(bytes)),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Bytes)),
                 },
                 TAG_NEG_BIGNUM => match tagged.item()? {
                     Item::Bytes(bytes) => Ok(BigInt::Negative(bytes)),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Bytes)),
                 },
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                _ => Err(DecodeError::UnexpectedItem),
             },
-            _ => Err(DecodeError::InvalidAdditionalInfo),
+            other => Err(other.mismatch(Major::Unsigned)),
         }
     }
 
@@ -314,26 +317,28 @@ pub mod standard_tags {
     }
 
     fn decode_exponent_mantissa(item: Item) -> Result<(i64, BigInt), DecodeError> {
-        let Item::Array(array) = item else {
-            return Err(DecodeError::InvalidAdditionalInfo);
+        let array = match item {
+            Item::Array(array) => array,
+            other => return Err(other.mismatch(Major::Array)),
         };
         if array.len() != 2 {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::UnexpectedItem);
         }
         let mut iter = array.iter();
         let exponent = match iter.next().transpose()? {
             Some(Item::Unsigned(value)) => {
-                i64::try_from(value).map_err(|_| DecodeError::InvalidAdditionalInfo)?
+                i64::try_from(value).map_err(|_| DecodeError::OutOfRange)?
             }
             Some(Item::Negative(value)) => value,
-            _ => return Err(DecodeError::InvalidAdditionalInfo),
+            Some(other) => return Err(other.mismatch(Major::Unsigned)),
+            None => return Err(DecodeError::UnexpectedItem),
         };
         let mantissa_item = iter.next().transpose()?;
         if iter.next().is_some() {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::UnexpectedItem);
         }
         let Some(mantissa_item) = mantissa_item else {
-            return Err(DecodeError::InvalidAdditionalInfo);
+            return Err(DecodeError::UnexpectedItem);
         };
         let mantissa = bigint_from_item(mantissa_item)?;
         Ok((exponent, mantissa))
@@ -436,7 +441,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_EMBEDDED_CBOR)? {
                 Item::Bytes(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Bytes)),
             }
         }
     }
@@ -460,7 +465,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_URI)? {
                 Item::Text(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Text)),
             }
         }
     }
@@ -484,7 +489,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_BASE64URL)? {
                 Item::Text(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Text)),
             }
         }
     }
@@ -508,7 +513,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_BASE64)? {
                 Item::Text(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Text)),
             }
         }
     }
@@ -532,7 +537,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_REGEX)? {
                 Item::Text(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Text)),
             }
         }
     }
@@ -556,7 +561,7 @@ pub mod standard_tags {
             let tagged = d.next_tag()?;
             match decode_tagged_item(tagged, TAG_MIME)? {
                 Item::Text(value) => Ok(Self(value)),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                other => Err(other.mismatch(Major::Text)),
             }
         }
     }
@@ -646,12 +651,11 @@ pub mod standard_tags {
             match tagged.tag {
                 TAG_DATETIME => match tagged.item()? {
                     Item::Text(value) => Ok(StandardTag::DateTime(DateTime(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Text)),
                 },
                 TAG_EPOCH => match tagged.item()? {
                     Item::Unsigned(value) => {
-                        let value =
-                            i64::try_from(value).map_err(|_| DecodeError::InvalidAdditionalInfo)?;
+                        let value = i64::try_from(value).map_err(|_| DecodeError::OutOfRange)?;
                         Ok(StandardTag::Epoch(EpochTime::Int(value)))
                     }
                     Item::Negative(value) => Ok(StandardTag::Epoch(EpochTime::Int(value))),
@@ -659,15 +663,15 @@ pub mod standard_tags {
                     Item::Float(value) => {
                         Ok(StandardTag::Epoch(EpochTime::Float(float_to_f64(value))))
                     }
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Unsigned)),
                 },
                 TAG_POS_BIGNUM => match tagged.item()? {
                     Item::Bytes(value) => Ok(StandardTag::PositiveBignum(PositiveBignum(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Bytes)),
                 },
                 TAG_NEG_BIGNUM => match tagged.item()? {
                     Item::Bytes(value) => Ok(StandardTag::NegativeBignum(NegativeBignum(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Bytes)),
                 },
                 TAG_DECIMAL_FRACTION => {
                     let item = tagged.item()?;
@@ -690,32 +694,32 @@ pub mod standard_tags {
                 ))),
                 TAG_EMBEDDED_CBOR => match tagged.item()? {
                     Item::Bytes(value) => Ok(StandardTag::EncodedCbor(EncodedCbor(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Bytes)),
                 },
                 TAG_URI => match tagged.item()? {
                     Item::Text(value) => Ok(StandardTag::Uri(Uri(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Text)),
                 },
                 TAG_BASE64URL => match tagged.item()? {
                     Item::Text(value) => Ok(StandardTag::Base64Url(Base64Url(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Text)),
                 },
                 TAG_BASE64 => match tagged.item()? {
                     Item::Text(value) => Ok(StandardTag::Base64(Base64(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Text)),
                 },
                 TAG_REGEX => match tagged.item()? {
                     Item::Text(value) => Ok(StandardTag::Regex(Regex(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Text)),
                 },
                 TAG_MIME => match tagged.item()? {
                     Item::Text(value) => Ok(StandardTag::Mime(Mime(value))),
-                    _ => Err(DecodeError::InvalidAdditionalInfo),
+                    other => Err(other.mismatch(Major::Text)),
                 },
                 TAG_SELF_DESCRIBED_CBOR => Ok(StandardTag::SelfDescribe(SelfDescribe(
                     decode_tagged_item(tagged, TAG_SELF_DESCRIBED_CBOR)?,
                 ))),
-                _ => Err(DecodeError::InvalidAdditionalInfo),
+                _ => Err(DecodeError::UnexpectedItem),
             }
         }
     }

@@ -3,7 +3,7 @@
 
 [package]
 name = "tps_client_c"
-version = "0.10.0"
+version = "0.10.2"
 edition = "2024"
 authors = ["Jeremy O'Donoghue <quic_jodonogh@quicinc.com>", "Jeremy O'Donoghue<jodonogh@qti.qualcomm.com>"]
 license = "MIT"
@@ -33,12 +33,30 @@ crate-type = ["staticlib"]
 # on top of a `no_std` dependency graph and the resulting staticlib failed to link with
 # undefined references to `_critical_section_1_0_acquire`.
 std = ["tps_client_api/std", "tps_client_common/std"]
-trace = ["std"]
+
+# There is deliberately no `trace` feature here, and no `func_trace` dependency, although
+# `tps_client_api` has both and this crate had both until 0.10.0.
+#
+# `func_trace`'s attribute macro is built on `syn` 1.0, which predates edition 2024's unsafe
+# attributes and cannot parse one: given an item carrying `#[unsafe(no_mangle)]` it fails with
+# `expected one of: fn, impl, mod`, spanning the whole item. Every function this crate exports
+# carries that attribute -- it is the point of the crate -- so all seven `#[cfg_attr(feature =
+# "trace", trace)]` sites failed to build, and `cargo build -p tps_client_c --all-features` failed
+# with them. `func_trace` 1.0.3 is the latest release (2021) and the crate is unmaintained, so
+# there is no version to upgrade to. Attribute order is not a workaround: an attribute macro
+# receives the item with every *other* attribute attached, above it as well as below.
+#
+# `tps_client_api` keeps its 16 trace sites, which build cleanly: its traced functions are plain
+# Rust `fn`s with no unsafe attribute. Tracing the Rust API therefore still works, and that is the
+# layer where argument values are meaningful -- at this one they are raw pointers.
+#
+# To put tracing back on the C ABI surface, the macro must not see the unsafe attribute: either
+# split each export into an untraced `#[unsafe(no_mangle)]` shim over a traced inner `fn`, or
+# replace `func_trace` with an attribute macro built on `syn` 2.
 
 [dependencies]
 tps_client_common = { path = "../tps_client_common", version = "0.10.0" }
 tps_client_api = { path = "../tps_client_api", version = "0.10.0" }
-func_trace = "1.0.3"
 
 [dev-dependencies]
 rot13_connector = { path = "../rot13_connector", version = "0.10.0", features = ["std"] }

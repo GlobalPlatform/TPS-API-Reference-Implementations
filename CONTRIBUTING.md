@@ -34,22 +34,27 @@ be able to be auto-merged.
 Contributions are only accepted if they have been signed-off by the developer using a GPG key that has been made
 known to the project owner.
 
-In signing-off a contribution, the contributor confirming that the contribution is being made under the terms of the
+In signing-off a contribution, the contributor is confirming that the contribution is being made under the terms of the
 [Developer Certificate of Origin v1.1](https://developercertificate.org), and under the MIT license which is used for
 all code under this project.
 
 *Code that has not been signed-off with a verified key will be rejected.*
+
+In practice that means `git commit -sS`: the `-s` records the Certificate of Origin attestation as a
+`Signed-off-by:` trailer and the `-S` signs the commit with the key. See the Git section below.
 
 ### Expectations of Code
 
 #### Programming Language
 
 The majority of the code in the TPS API Reference Implementations is written in Rust, and we are
-generally trying to stay reasonably up-to-date with resepect to Rust Compiler versions and crate dependencies.
+generally trying to stay reasonably up-to-date with respect to Rust Compiler versions and crate dependencies.
 
 There are certain API points where the TPS reference implementations, while they are written in Rust, provide
-C callable APIs. Contributions in C or C++ which make use of these APIs are certainly of interest, and there is
-rudimentary CMake support in the project to assist in building these.
+C callable APIs. Contributions in C or C++ which make use of these APIs are certainly of interest. There is
+rudimentary CMake support in the project to assist in building these, but it is a legacy path: it needs
+CMakeRust copied in by hand, it is not covered by CI, and the Cargo instructions in `README.md` are the
+supported way to build and link the C example.
 
 Contributions in other programming languages are of interest mainly to the extent that they expose TPS Services
 through APIs for those other languages, e.g. something like a Python binding to the TPS Client API might be of
@@ -74,10 +79,11 @@ may well need to make use of Rust features.
 Code which uses `unsafe` — in practice the crates handling raw pointers across the `extern "C"`
 boundary (`tps_client_api`, `tps_client_c`, `tps_connector`, `tps_client_common`,
 `rot13_connector`) — should additionally be checked with Miri by running `./run_miri.sh` before
-raising a pull request. Neither the compiler nor `cargo test` can detect aliasing or pointer
-provenance violations, so `unsafe` code can compile without warnings and pass its tests while
-still being undefined behaviour. See the Miri section of `README.md` for setup and for which
-crates are covered.
+raising a pull request. The script covers those five plus `tps_error`, which contains no `unsafe`
+at all and is run only because it belongs to the same API group. Neither the compiler nor
+`cargo test` can detect aliasing or pointer provenance violations, so `unsafe` code can compile
+without warnings and pass its tests while still being undefined behaviour. See the Miri section of
+`README.md` for setup and for which crates are covered.
 
 Two consequences for tests covering `unsafe` code:
 
@@ -90,7 +96,7 @@ Two consequences for tests covering `unsafe` code:
 It is accepted that early contributions of larger features may be incomplete or lacking in some of the above areas, 
 and the maintainer has some discretion to consider whether to accept contributions where this is the case. The guiding
 principle is that any contribution must provide some useful feature that is end-to-end usable and of good quality of
-iteslf.
+itself.
 
 #### Embedded Targets
 
@@ -119,10 +125,25 @@ dependency is offered under a choice of licences, at least one of them must appe
 file-scoped reciprocal licences such as MPL-2.0, which do not affect this project's own code but do oblige
 anyone shipping a binary to publish the source of the covered files. Where such a dependency is genuinely
 unavoidable it may be admitted only as a named exception in `deny.toml`, recording which licence applies, which
-component pulls it in, and what obligation is thereby incurred.
+component pulls it in, and what obligation is thereby incurred. Three crates carry such an exception at
+present: `cbindgen`, in both configurations, a build dependency whose generated output it does not cover; and
+`option-ext` and `dwrote`, in the IDE's configuration only, both unavoidable for a GPUI application.
 
-`cargo deny check licenses` is the normative test, and its configuration in `deny.toml` is the authoritative
-list. A contribution that causes that check to fail will be rejected.
+`cargo deny check licenses` is the normative test. Because `tps_cbor_ide` is a separate Cargo workspace, there
+are two configurations to satisfy and two invocations to run:
+
+```shell
+cargo deny check licenses
+cargo deny --manifest-path tps_cbor_ide/Cargo.toml check licenses
+```
+
+A contribution that causes either check to fail will be rejected. The list above is the project's policy; each
+`deny.toml` is the enforced subset of it for that workspace, and the two differ only where a licence is allowed
+by policy but reached by no crate in that graph — cargo-deny warns `license-not-encountered` for an allowance
+nothing matches, so an unreached entry is removed rather than kept. CC0-1.0 is the live example: it is allowed
+in `tps_cbor_ide/deny.toml` and absent from the root one, because retiring `tps_cbor_gui` took the only
+CC0-1.0 crate out of the root graph. Adding a dependency under a policy-permitted licence that its `deny.toml`
+does not yet list means adding it there, not arguing the policy.
 
 
 The purpose of this rule is to ensure that users of the project have certainty about the licensing conditions
@@ -139,14 +160,19 @@ You will need Git running on the machine that you use to host your local copy of
 
 GitHub has a [guide to setting up and using Git](https://docs.github.com/en/get-started/quickstart/set-up-git)
 
-We require git commits to be signed-off using `git commit -S`, so please check the section on configuring GPG.
+We require git commits to be signed with a GPG key, so please check the section on configuring GPG.
+
+Note that `git commit -S` and `git commit -s` are different things, and this project's rules invoke both. `-S`
+makes the GPG signature that the "verified key" requirement above is about. `-s` appends the `Signed-off-by:`
+trailer, which is the mechanism the Developer Certificate of Origin itself defines for the attestation
+described above. `git commit -sS` does both and is what to use.
 
 ### GitHub Account
 
 You will need a GitHub account where you will create a [fork](https://docs.github.com/en/get-started/quickstart/fork-a-repo) of 
 the TPS-API-Reference-Implementations repository. You make your contributions from this fork.
 
-This account mught be personal or it might belong to a company or other organizational contributor. If you are
+This account might be personal or it might belong to a company or other organizational contributor. If you are
 employed, please ensure that your employer allows you to make contributions - you are responsible for this under
 the Developer Certificate of Origin.
 
@@ -164,5 +190,5 @@ We ask contributors to use GPG to sign their commits. We also like to match GPG 
 by the key owners.
 
 GitHub provides a [guide to adding a GPG key to your account](https://docs.github.com/en/authentication/managing-commit-signature-verification/adding-a-gpg-key-to-your-github-account).
-You should ensure that they key you use is associated with the e-mail address you used to set-up your GitHub account.
+You should ensure that the key you use is associated with the e-mail address you used to set-up your GitHub account.
 If you follow the GitHub guide, this will be the case.

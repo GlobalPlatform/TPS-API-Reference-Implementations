@@ -69,7 +69,7 @@
 ///
 /// - 1: space character detected
 /// - 2: numeric character detected
-/// - 3: some other symbol detected
+/// - 3: some other symbol detected, or an empty input string
 /// - 4: input too large (`MAX_STRING_SIZE` bytes or more)
 ///
 /// ## Decrypt
@@ -96,7 +96,7 @@
 ///
 /// - 1: space character detected
 /// - 2: numeric character detected
-/// - 3: some other symbol detected
+/// - 3: some other symbol detected, or an empty input string
 /// - 4: input too large (`MAX_STRING_SIZE` bytes or more)
 // Pull in std if we are testing or if it is defined as feature (because we run tests on a
 // platform supporting I/O and full feature set.

@@ -15,7 +15,12 @@ See `specifications/TPS_CLIENT_API_PLAN.md` (Phase 6) for the full design and st
 - `third_party/libtock-rs` — Tock Rust userspace runtime, submodule pinned at Pavona's vendored commit.
 - `third_party/elf2tab` — TBF packaging tool, submodule pinned at Pavona's vendored commit.
 - `patches/earlgrey-cw310-enable-ipc.patch` — enables the IPC capsule on the `earlgrey-cw310` board
-  (upstream ships it disabled); apply to `third_party/tock` before building for Ibex.
+  (upstream ships it disabled); apply to `third_party/tock` before building for Ibex. **See
+  "Patch state" below: this does not apply cleanly at the current submodule pin.**
+- `patches/hifive1-enable-ipc.patch` — the same change for the `hifive1` board, from the earlier
+  generic-RISC-V bring-up that preceded the Ibex work. `run_qemu_test.sh` goes with it: a plain
+  `qemu-system-riscv32 -machine virt` runner, superseded for validation purposes by
+  `run_opentitan_test.sh` and kept only because it needs no vendored QEMU.
 - `tock_ipc`, `tock_connector`, `tock_rot13_client`, `tock_rot13_service` — this project's crates.
 
 This directory is its own Cargo workspace, deliberately isolated from the repo root workspace, so
@@ -24,9 +29,10 @@ that the root `cargo build --workspace` (host targets only) is unaffected.
 ## Required local setup
 
 1. Rust targets: `rustup target add thumbv6m-none-eabi riscv32imc-unknown-none-elf`
-2. A toolchain able to satisfy both `third_party/tock`'s `rust-toolchain.toml` (nightly-2023-07-30,
-   `rust-src`) and `third_party/libtock-rs`'s (stable 1.70+) — these apply automatically via rustup
-   overrides when building inside each submodule.
+2. A toolchain able to satisfy both `third_party/tock`'s `rust-toolchain.toml` (at the current pin,
+   `nightly-2026-04-21` with `rust-src`, `llvm-tools` and `miri`) and `third_party/libtock-rs`'s
+   (stable `1.88`, its MSRV) — these apply automatically via rustup overrides when building inside
+   each submodule, so read the two files rather than trusting this line after a submodule bump.
 3. `elf2tab`: build from the submodule (`cargo install --path third_party/elf2tab`), or `cargo
    install elf2tab` if a compatible published version is acceptable.
 4. `elf2uf2-rs` (built from crates.io) for flashing the Pico:
@@ -45,11 +51,35 @@ Initialize/update with:
 git submodule update --init tock/third_party/tock tock/third_party/libtock-rs tock/third_party/elf2tab
 ```
 
-Each is pinned at the commit Pavona vendors as of this writing:
+The pins recorded in this repository are:
 
-- `tock/tock` @ `e81987f6a41e9b92f60fda1d5283f46b3cb597b5`
-- `tock/libtock-rs` @ `a2c6ad80648e3ba073e7433b4330706df052a6ae`
-- `tock/elf2tab` @ `2f0e2f0ef01e37799850d1b12f48b93a0b32a203`
+- `tock/third_party/tock` @ `7a79a1d119f85e6fb5945cee27e341334f42e4e8`
+- `tock/third_party/libtock-rs` @ `39c8cd8894c4164c3c785388e461c41be4cc8d44`
+- `tock/third_party/elf2tab` @ `987394f297b50a271105f033f539e46f10faa3b6`
+
+All three were bumped in `e2f2b7a7` (the 0.10 / edition-2024 pass). The Phase 6 Ibex/QEMU
+round-trip test was validated against the earlier pins — `e81987f6`, `a2c6ad80` and `2f0e2f0e`,
+which were what Pavona vendored at the time — and has not been re-run since the bump.
+
+### Patch state
+
+Neither patch in `patches/` applies at the current `third_party/tock` pin, checked with
+`git apply --check`:
+
+- `earlgrey-cw310-enable-ipc.patch` targets `boards/opentitan/src/main.rs`, which upstream has
+  since split into per-board directories; the file is now
+  `boards/opentitan/earlgrey-cw310/src/main.rs`, and the hunks do not apply there either.
+- `hifive1-enable-ipc.patch` fails on the first hunk.
+
+The submodule is checked out clean at the pin, so IPC is currently compiled out
+(`kernel_loop(..., None::<&kernel::ipc::IPC<0>>, ...)` in the `earlgrey-cw310` `main.rs`) and must
+be enabled by hand, or the patch refreshed, before the Ibex build will work.
+
+One further kernel change is needed and has never been captured as a patch file at all (plan
+ruling R17): `find_app` in `boards/opentitan/earlgrey-cw310/src/otbn.rs` calls
+`get_package_name().unwrap()` on every TBF header it scans, and panics on the padding entry that
+`build_opentitan.sh` inserts between the two apps. It must be made to skip a header with no
+package name. The current checkout still has the unpatched `unwrap()`.
 
 ## Pavona/Ibex (QEMU, automated)
 
@@ -68,8 +98,10 @@ cd third_party/tock/boards/opentitan/earlgrey-cw310
 make
 ```
 
-Apply `patches/earlgrey-cw310-enable-ipc.patch` to the `third_party/tock` submodule first — upstream
-ships this board with the IPC capsule compiled out.
+Enable the IPC capsule in the `third_party/tock` submodule first — upstream ships this board with
+it compiled out. `patches/earlgrey-cw310-enable-ipc.patch` is the change that was made, but it no
+longer applies at the current pin; see "Patch state" above, along with the `find_app` fix that has
+no patch file.
 
 ## Raspberry Pi Pico (manual, real hardware)
 

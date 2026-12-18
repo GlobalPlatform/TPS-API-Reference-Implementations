@@ -14,9 +14,13 @@ on the three COSE structures most relevant to attestation and firmware update pr
 
 ## Structure design
 
-All three COSE structures share the same on-wire layout: a CBOR array of four
-items `[protected, unprotected, payload/ciphertext, signature/recipients]`.
-The design mirrors this layout in matching Rust types:
+The two signature structures are CBOR arrays of four items —
+`[protected, unprotected, payload, signature]` for COSE_Sign1 and
+`[protected, unprotected, payload, signatures]` for COSE_Sign — while COSE_Encrypt0 is an array of
+**three**, `[protected, unprotected, ciphertext]`, because it has no signature or recipient slot
+(RFC 9052 §5.2). This section used to say all three shared a four-item layout, which the
+Encryption section below already contradicted. The design mirrors each layout in a matching Rust
+type:
 
 | Rust type | COSE structure |
 |---|---|
@@ -37,15 +41,21 @@ Construction is validated at compile time using the typestate pattern. Each
 builder has phantom type parameters for mandatory fields. For example,
 `Sign1Builder<'a, A, P>` has two phantom states:
 
-- `A ∈ {MissingAlgorithm, WithAlgorithm}` — algorithm must be set before calling `build`.
-- `P ∈ {MissingPayload, WithPayload}` — payload must be set before calling `build`.
+- `A ∈ {MissingAlgorithm, WithAlgorithm}` — the algorithm must be set before the message can be
+  produced.
+- `P ∈ {MissingPayload, WithPayload}` — so must the payload.
 
 Calling `.algorithm(alg)` on a `Sign1Builder<'_, MissingAlgorithm, _>` returns a
-`Sign1Builder<'_, WithAlgorithm, _>`, and so on.  The `build()` method is only
-available when both phantom types are `With*`, meaning the compiler rejects
-incomplete builder usage without any runtime checks.
+`Sign1Builder<'_, WithAlgorithm, _>`, and so on. The terminal methods are declared in the
+`impl<'a> Sign1Builder<'a, WithAlgorithm, WithPayload>` block and so exist only when both phantom
+types are `With*`: `encode`, `encode_sig_structure`, and the three signing entry points `sign`,
+`sign_es256` and `sign_eddsa`. The compiler rejects incomplete builder usage without any runtime
+checks.
 
-The same pattern applies to `Encrypt0Builder` (mandatory: algorithm + nonce).
+The same pattern applies to `Encrypt0Builder`, which has three phantom states rather than two:
+algorithm, payload *and* nonce (`MissingNonce` / `WithNonce`). Its terminal methods are `encode`,
+`encode_enc_structure`, `encrypt_with_raw_key` and `encrypt_with_cose_key`. `SignBuilder` uses
+`MissingSigners` / `WithSigners` alongside the shared payload states.
 
 ---
 
@@ -91,9 +101,13 @@ pub trait Verifier {
 The Sig_Structure (RFC 9052 §4.4) is assembled by `encode_sig_structure()`:
 `["Signature1", protected_bstr, external_aad, payload]`.
 
-High-level helpers (`encode_sign1`, `decode_sign1`, `verify_sign1`) handle the
-full sign/verify lifecycle.  Low-level helpers (`encode_sig_structure`,
-`encode_enc_structure`) are also public so callers can implement custom flows.
+High-level helpers `decode_sign1` and `verify_sign1` handle the decode and verify
+half of the lifecycle; the encode half is `Sign1Builder`'s own `encode` and `sign*`
+methods, there being no free `encode_sign1` function to match them. (This paragraph
+listed one for as long as it existed; no such name has ever been in the crate.)
+Low-level helpers (`encode_sig_structure`, `encode_enc_structure`, and
+`encode_sig_structure_sign` for the multi-signer case) are also public, both as free
+functions and as builder methods, so callers can implement custom flows.
 
 ---
 
@@ -115,7 +129,11 @@ Supported algorithms (from `EncryptAlgorithm`):
 | AES-CCM-16-64-128 | 10 | `aes` + `ccm` |
 | AES-CCM-16-64-256 | 11 | `aes` + `ccm` |
 | AES-CCM-64-64-128 | 12 | `aes` + `ccm` |
-| … (8 variants total) | | |
+| … 8 AES-CCM variants in all | | |
+
+`EncryptAlgorithm` therefore has nine variants: `A128Gcm` plus the eight
+`AesCcm<L>_<T>_<K>` combinations of 16- and 64-bit length fields, 64- and 128-bit tags, and
+128- and 256-bit keys. `README.md` lists all eight CCM names.
 
 ---
 
@@ -147,6 +165,11 @@ propagation from `tps_minicbor`.
 ## Embedded-system constraints
 
 - `#![no_std]` — no heap allocation in the core sign/verify/encrypt/decrypt paths.
-- The `ring` feature pulls in `ring` and `aes`/`ccm`; these are `no_std`-compatible.
+- The `ring` feature pulls in `ring` and `aes`/`ccm`. **It also implies `std`**, and therefore
+  `alloc`: `ring = ["dep:ring", "dep:aes", "dep:ccm", "std"]` in `Cargo.toml`. So a `no_std` build
+  of this crate is a build with no cryptography in it — the structures, the header model, the
+  `Sig_Structure` and `Enc_Structure` encoders and `COSE_Key` are all available, and a target
+  without `std` supplies its own `Signer` and `Verifier`. That is what the two traits are for, and
+  it is the reason they are the abstraction boundary rather than an internal detail.
 - Buffer sizes for signatures and ciphertext must be provided by the caller.
 - All zero-copy borrows (`'a` lifetime) avoid copying data unnecessarily.

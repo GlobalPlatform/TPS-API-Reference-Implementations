@@ -27,7 +27,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-# Crates whose test suites exercise raw pointers, `extern "C"` boundaries or `unsafe` blocks.
+# Crates whose test suites exercise raw pointers, `extern "C"` boundaries or `unsafe` blocks --
+# except `tps_error`, which has no `unsafe` and no `repr(C)` anywhere and is listed only so that
+# the whole Client API group is covered by one invocation. Drop it if the run ever gets slow
+# enough for that to matter.
 # The remaining workspace members are either pure safe Rust (`tps_minicbor`, `tps_cose`,
 # `tps_cddl`, the CLI/TUI tools) or link C code that Miri cannot execute (`tree-sitter-cddl`,
 # `tree-sitter-edn`, and so anything depending on them).

@@ -37,8 +37,16 @@ the generated headers into a C build, build `tps_client_c` first, or ensure
 your build system regenerates both headers before compiling any C source
 that includes them.
 
+## Checking the unsafe code
+
+This crate's `unsafe` is checked beyond what the compiler can see:
+`./run_miri.sh -p tps_connector` runs its tests under Miri, which reports no undefined behaviour
+under either aliasing model, and `cargo clippy -p tps_connector --all-targets --features std` is
+clean. See the Miri section of the root `README.md`.
+
 ## Limitations
 
-This code should be substantially complete and usable. It has not (yet)
-been extensively statically analyzed, and as most of the code is necessarily
-unsafe, this is a priority for a future version.
+- The ABI is the single-connector, statically-linked one. `tps_client_api` fills only the first of
+  its three connector slots, because static linking admits one definition of
+  `TPSC_GetConnectorAPI`; several connectors in one image need distinct exported names or dynamic
+  linking.

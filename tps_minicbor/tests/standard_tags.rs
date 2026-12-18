@@ -14,7 +14,7 @@ use tps_minicbor::standard_tags::{
     SelfDescribe, StandardTag, Uri,
 };
 #[cfg(feature = "standard_tags")]
-use tps_minicbor::{Decode, Decoder, encode};
+use tps_minicbor::{Decode, DecodeError, Decoder, Major, encode};
 
 #[cfg(feature = "standard_tags")]
 #[test]
@@ -337,18 +337,23 @@ fn bigint_decodes_tag_2_and_tag_3_bignums() {
 }
 
 // ── Error paths: wrong tag number and wrong inner CBOR type ───────────────────
+//
+// All of these are well-formed CBOR that does not match what was asked for, so
+// each must be a schema violation and not `InvalidAdditionalInfo`, the variant
+// that means the item's own header was broken.
 
 #[cfg(feature = "standard_tags")]
 #[test]
 fn from_tag_rejects_unrecognized_tag_number() {
-    // Tag 999 wrapping a text string: not a registered standard tag.
+    // Tag 999 wrapping a text string: not a registered standard tag. The item is
+    // a tag either way, so there is no major type to report.
     let data = hex_to_bytes("0xd903e76161");
     let mut dec = Decoder::new(&data);
     let tagged = dec.next_tag().unwrap();
-    assert!(matches!(
+    assert_eq!(
         StandardTag::from_tag(tagged),
-        Err(tps_minicbor::DecodeError::InvalidAdditionalInfo)
-    ));
+        Err(DecodeError::UnexpectedItem)
+    );
 }
 
 #[cfg(feature = "standard_tags")]
@@ -358,10 +363,13 @@ fn from_tag_rejects_wrong_inner_type_for_datetime() {
     let data = hex_to_bytes("0xc001");
     let mut dec = Decoder::new(&data);
     let tagged = dec.next_tag().unwrap();
-    assert!(matches!(
+    assert_eq!(
         StandardTag::from_tag(tagged),
-        Err(tps_minicbor::DecodeError::InvalidAdditionalInfo)
-    ));
+        Err(DecodeError::TypeMismatch {
+            expected: Major::Text,
+            found: Major::Unsigned,
+        })
+    );
 }
 
 #[cfg(feature = "standard_tags")]
@@ -371,22 +379,81 @@ fn from_tag_rejects_wrong_inner_type_for_positive_bignum() {
     let data = hex_to_bytes("0xc26161");
     let mut dec = Decoder::new(&data);
     let tagged = dec.next_tag().unwrap();
-    assert!(matches!(
+    assert_eq!(
         StandardTag::from_tag(tagged),
-        Err(tps_minicbor::DecodeError::InvalidAdditionalInfo)
-    ));
+        Err(DecodeError::TypeMismatch {
+            expected: Major::Bytes,
+            found: Major::Text,
+        })
+    );
 }
 
 #[cfg(feature = "standard_tags")]
 #[test]
 fn from_tag_rejects_decimal_fraction_with_wrong_array_len() {
     // Tag 4 (DecimalFraction) must wrap a 2-element array [exponent, mantissa];
-    // supply a 1-element array instead.
+    // supply a 1-element array instead. The major type is right, so arity is all
+    // that is wrong.
     let data = hex_to_bytes("0xc48120");
     let mut dec = Decoder::new(&data);
     let tagged = dec.next_tag().unwrap();
-    assert!(matches!(
+    assert_eq!(
         StandardTag::from_tag(tagged),
-        Err(tps_minicbor::DecodeError::InvalidAdditionalInfo)
-    ));
+        Err(DecodeError::UnexpectedItem)
+    );
+}
+
+#[cfg(feature = "standard_tags")]
+#[test]
+fn from_tag_rejects_a_decimal_fraction_that_is_not_an_array() {
+    // The arity case above cannot distinguish itself from this one unless the
+    // major type is actually reported.
+    let data = hex_to_bytes("0xc401");
+    let mut dec = Decoder::new(&data);
+    let tagged = dec.next_tag().unwrap();
+    assert_eq!(
+        StandardTag::from_tag(tagged),
+        Err(DecodeError::TypeMismatch {
+            expected: Major::Array,
+            found: Major::Unsigned,
+        })
+    );
+}
+
+#[cfg(feature = "standard_tags")]
+#[test]
+fn from_tag_reports_an_epoch_time_too_large_for_i64_as_out_of_range() {
+    // Tag 1 wrapping 2^64 - 1. The CBOR is well-formed and the major type is one
+    // an epoch time accepts; the value simply does not fit the representation.
+    let data = hex_to_bytes("0xc11bffffffffffffffff");
+    let mut dec = Decoder::new(&data);
+    let tagged = dec.next_tag().unwrap();
+    assert_eq!(StandardTag::from_tag(tagged), Err(DecodeError::OutOfRange));
+}
+
+#[cfg(feature = "standard_tags")]
+#[test]
+fn a_typed_tag_decoder_rejects_the_wrong_tag_number() {
+    // Tag 32 (Uri) wrapping text, decoded as a DateTime (tag 0).
+    let data = hex_to_bytes("0xd8206161");
+    let mut dec = Decoder::new(&data);
+    assert_eq!(
+        dec.decode_item::<DateTime>(),
+        Err(DecodeError::UnexpectedItem)
+    );
+}
+
+#[cfg(feature = "standard_tags")]
+#[test]
+fn a_typed_tag_decoder_rejects_the_wrong_inner_type() {
+    // Tag 32 (Uri) must wrap a text string; wrap an unsigned int instead.
+    let data = hex_to_bytes("0xd82001");
+    let mut dec = Decoder::new(&data);
+    assert_eq!(
+        dec.decode_item::<Uri>(),
+        Err(DecodeError::TypeMismatch {
+            expected: Major::Text,
+            found: Major::Unsigned,
+        })
+    );
 }
