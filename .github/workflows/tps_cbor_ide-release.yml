@@ -1,0 +1,176 @@
+#***************************************************************************************************
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries
+# SPDX-License-Identifier: MIT
+#**************************************************************************************************/
+#
+# THIS WORKFLOW HAS NEVER BEEN RUN. The Linux job here reproduces a build that does work locally --
+# the apt list below was derived from that build rather than guessed -- but nothing in this file has
+# been validated by CI. Treat the first run as the experiment it is. tps_cbor_ide/PLAN.md records
+# the same caveat.
+#
+# The macOS and Windows builds have now been done by hand, on 2026-12-20, which is a correction to
+# what this header used to say: they had never been attempted "on this or any other machine". Both
+# work. Neither was built *here* -- the development host cannot target either -- so the jobs below
+# are still unvalidated.
+#
+# The macOS job ships a zipped `CBOR IDE.app`, not the bare `cbor-ide` binary: Finder launches a
+# bare Unix executable through Terminal, so the binary on its own is not a thing a macOS user can
+# double-click. It is built by `tps_cbor_ide/macos/bundle.sh`, which was confirmed by hand on a Mac
+# on 2026-12-20 -- but the *job* that invokes it has never run, so the `ditto` step below is as
+# unexercised as the rest of this file.
+#
+# Far simpler than the tps_cbor_gui workflow it replaces: there is no bundler, no Node step and no
+# frontend, just one native binary per platform.
+
+name: tps_cbor_ide release
+
+on:
+  push:
+    tags:
+      - 'tps_cbor_ide-v*'
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04 rather than latest, deliberately: the binary is distributed, so the glibc it is
+          # built against is the oldest system it will run on.
+          - platform: ubuntu-22.04
+            artifact: cbor-ide-x86_64-linux
+            binary: cbor-ide
+          - platform: windows-latest
+            artifact: cbor-ide-x86_64-windows.exe
+            binary: cbor-ide.exe
+          # macos-latest is Apple silicon, which is also the only macOS this has been built on by
+          # hand. There is no Intel macOS job: a second target nobody has built would only double
+          # the number of ways the first run can fail.
+          #
+          # `artifact` is the zip, not the executable: see the macOS-only bundling step below.
+          - platform: macos-latest
+            artifact: cbor-ide-aarch64-macos.zip
+            binary: cbor-ide
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tps_cbor_ide
+
+      # Derived empirically from `readelf -d` and `cargo:rustc-link-lib` on a working local build,
+      # not from a list of what a GUI application usually needs:
+      #
+      #   * libfreetype6-dev   -- freetype-sys emits `-lfreetype`, and libfreetype.so.6 is a direct
+      #                           NEEDED of the binary.
+      #   * libfontconfig1-dev -- yeslogic-fontconfig-sys emits `-lfontconfig`. It does *not* appear
+      #                           in the finished binary's NEEDED list, because `--as-needed` drops
+      #                           it again when no symbol is used -- but it has to be present at
+      #                           link time, so an apt list trimmed from `ldd` output alone would be
+      #                           wrong in exactly this one entry.
+      #   * libxkbcommon-dev, libxkbcommon-x11-dev
+      #                        -- gpui-pre-linux declares `#[link(name = "xkbcommon")]` and
+      #                           `#[link(name = "xkbcommon-x11")]`, which need those packages' `.so`
+      #                           symlinks. Both are direct NEEDED entries.
+      #   * libxcb1-dev        -- libxcb.so.1 is a direct NEEDED entry.
+      #   * pkg-config         -- the two -sys crates above probe through it.
+      #
+      # Wayland is **not** here: wayland-sys emits no link directives and the binary names
+      # `libwayland-client.so` as a string rather than as a NEEDED entry, so it is dlopened at run
+      # time and needs no package at build time.
+      #
+      # Nothing here is needed to *run* the binary beyond the non-dev packages those pull in, plus
+      # a font set and either EGL/Vulkan or an X11 display; CI only builds.
+      - name: install build dependencies (linux only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            pkg-config \
+            libfreetype6-dev \
+            libfontconfig1-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev
+
+      # `ring`'s C sources fail to link under LTO on current toolchains. This is the same
+      # workaround every local build of this workspace uses, and it is why tps_cbor_ide's release
+      # profile has `lto = false` as well -- see the comment there.
+      #
+      # `--manifest-path` because tps_cbor_ide is its own Cargo workspace, excluded from the root
+      # one over a `links = "tree-sitter"` version conflict (root Cargo.toml explains). The output
+      # therefore lands in tps_cbor_ide/target/, not the root target/.
+      - name: build
+        env:
+          CFLAGS: -fno-lto
+          CXXFLAGS: -fno-lto
+        run: cargo build --release --manifest-path tps_cbor_ide/Cargo.toml
+
+      - name: name the artifact
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "tps_cbor_ide/target/release/${{ matrix.binary }}" "dist/${{ matrix.artifact }}"
+
+      # macOS ships a bundle, not the executable. `bundle.sh` compiles nothing -- it wraps the
+      # binary built above in `CBOR IDE.app` with `macos/Info.plist`, which is what stops Finder
+      # launching it through Terminal; it ad-hoc signs the result if `codesign` is on PATH, which
+      # on a GitHub runner it is.
+      #
+      # `ditto -c -k --keepParent` rather than `zip -r`: a bundle carries resource forks and
+      # extended attributes (including the ad-hoc signature's), and only `ditto` preserves them in
+      # the archive. `--keepParent` puts `CBOR IDE.app` itself inside the zip rather than its
+      # contents, so unzipping produces the bundle rather than a loose `Contents/`.
+      - name: bundle and zip the app (macos only)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          tps_cbor_ide/macos/bundle.sh
+          ditto -c -k --keepParent "tps_cbor_ide/target/release/CBOR IDE.app" \
+            "dist/${{ matrix.artifact }}"
+
+      - name: upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+      # Only a tag push creates or updates a draft release. A workflow_dispatch run exists to test
+      # the pipeline and stops at the artifact upload above, so trying this file out does not
+      # produce a spurious release -- the same split the tps_cbor_gui workflow made.
+      - name: add to draft release (tag push only)
+        if: startsWith(github.ref, 'refs/tags/tps_cbor_ide-v')
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          draft: true
+          files: dist/${{ matrix.artifact }}
+          name: tps_cbor_ide ${{ github.ref_name }}
+          body: |
+            Unsigned build of the CBOR IDE (`cbor-ide`).
+
+            On macOS, unzip `cbor-ide-aarch64-macos.zip` to get `CBOR IDE.app`, then right-click it
+            and choose Open to get past Gatekeeper — double-clicking an unsigned app is refused
+            outright. On recent macOS the first attempt is refused anyway and the way through is
+            System Settings → Privacy & Security → "Open Anyway"; `xattr -dr com.apple.quarantine
+            "CBOR IDE.app"` does the same from a terminal.
+
+            On Windows, click "More info" then "Run anyway" if SmartScreen warns about an
+            unrecognised app.
+
+            Linux builds need a font set and either EGL/Vulkan or an X11 display. On X11,
+            including WSL2, run with `WAYLAND_DISPLAY` unset.
+
+            All three platforms have been built and run by hand, but none of them by this
+            workflow.

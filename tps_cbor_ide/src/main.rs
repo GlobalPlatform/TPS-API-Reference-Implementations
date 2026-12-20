@@ -52,6 +52,26 @@
 //! comparisons hold, because `SpanMap`'s rendering is byte-identical to the one `To EDN` used
 //! (`tps_cbor_core/src/spans.rs:36`, pinned by a test there).
 
+// A release build on Windows is a GUI-subsystem binary, so launching it opens no console window.
+// Without this, Windows gives every Rust binary the *console* subsystem and the launcher creates a
+// console for it: the application comes up with a command shell behind it that stays open until it
+// quits -- reported from a Mac and a Windows box in the same week, where the macOS form of the same
+// complaint needed `macos/Info.plist` instead, because a bundle is Finder's only way out of
+// launching a Unix executable through Terminal.
+//
+// Debug builds keep their console on purpose. `eprintln!` and a panic message go to stderr, and a
+// GUI-subsystem process has no stderr to go to -- the writes do not fail loudly, they simply
+// vanish. Keeping the console in debug is what stops this attribute from hiding a panic from
+// whoever is debugging, and release is where the complaint was.
+//
+// Two consequences of the release form worth knowing, both inherent to the Windows subsystem model
+// rather than to this choice: `cbor-ide.exe` run *from* a terminal returns the prompt immediately
+// and prints nothing there, and the one `eprintln!` in this file -- the settings-save failure at
+// [`Ide::on_app_quit`]'s route -- is invisible in a release build on Windows.
+//
+// The attribute is inert on every other target, so it is not `#[cfg]`-gated by OS.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use crate::cddl_view::{CddlEvent, CddlView};
 use crate::cose_view::CoseView;
 use crate::edn_view::{EdnEvent, EdnView};

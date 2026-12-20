@@ -1,5 +1,6 @@
-
-/.idea
+workspace.xml
+Cargo.lock
+.idea
 *.bak
 .DS_Store
 *:Zone.Identifier

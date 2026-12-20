@@ -18,9 +18,14 @@
 # quits. A `.app` is launched by LaunchServices instead, with no terminal anywhere in the picture.
 # See `Info.plist` beside this script for what goes in it and why.
 #
-# Runs on macOS. Everything it uses -- `sed`, `cp`, `mkdir`, `codesign` -- is in the base system,
-# and nothing in this repository can be built on macOS from the Linux host it is developed on, so
-# this script is **untested**, like every other macOS path here.
+# Runs on macOS. Everything it uses -- `sed`, `cp`, `mkdir`, `codesign` -- is in the base system.
+# Nothing here can be built on macOS from the Linux host this is developed on, so the script could
+# only ever be checked by someone else running it: that happened on 2026-12-20, and the bundle it
+# produced launched from Finder with no Terminal window, before or after quitting. A correction to
+# what this header used to say -- "**untested**, like every other macOS path here".
+#
+# `.github/workflows/tps_cbor_ide-release.yml` now calls this script and zips the result with
+# `ditto`. That *job* has never run.
 
 set -euo pipefail
 

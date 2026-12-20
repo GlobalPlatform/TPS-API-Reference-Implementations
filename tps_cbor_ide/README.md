@@ -190,10 +190,21 @@ It lived in `tps_cbor_gui/examples/` until that crate was retired.
 
 ## Releases
 
-`.github/workflows/tps_cbor_ide-release.yml` builds one unsigned native binary per platform on a
-`tps_cbor_ide-v*` tag. **It has never been run**, and Windows and macOS have never been built at
-all — the only platform this application has been exercised on is Linux/X11. The workflow's own
-header says the same thing.
+`.github/workflows/tps_cbor_ide-release.yml` builds one unsigned native artifact per platform on a
+`tps_cbor_ide-v*` tag — a bare binary on Linux and Windows, a zipped `CBOR IDE.app` on macOS.
+**It has never been run**, on any platform.
+
+Three platforms have now run this application, but only one of them is in the development loop:
+
+| Platform | State |
+|---|---|
+| Linux/X11 (incl. WSL2) | the development and test platform; every gate runs here |
+| macOS (Apple Silicon) | built and run on 2026-12-20, which is what turned up the application-menu and Terminal-window defects fixed that day |
+| Windows | built and run on 2026-12-20; works, and a release build brings up no console window with it (confirmed) |
+
+Neither macOS nor Windows can be built from the development host, so every platform-specific line
+here is checked by a Linux test run over a *parameterised* platform (`menus::MenuPlatform`) rather
+than by a compiler on the platform itself.
 
 ### macOS: build the `.app` bundle
 
@@ -212,9 +223,24 @@ a debug build or a CI artifact (`macos/bundle.sh target/debug/cbor-ide`). `macos
 it carries the manifest and the reasons for each key, including why no document types are declared.
 The bundle is ad-hoc signed if `codesign` is on `PATH`.
 
-Both files are **untested**, like every other macOS path here. The release workflow still ships the
-bare binary; shipping a zipped `.app` built by this script is the recorded follow-up
-([`PLAN.md`](PLAN.md), "After Phase 8 — the macOS application menu, and a `.app` bundle").
+Confirmed working on a Mac on 2026-12-20: the bundle launches from Finder with no Terminal window,
+before or after quitting. The release workflow's macOS job runs this script and uploads
+`cbor-ide-aarch64-macos.zip` — the bundle archived with `ditto -c -k --keepParent`, which is the
+only zip that preserves a bundle's extended attributes — rather than the bare binary. That job has
+never run.
+
+### Windows: no console window in a release build
+
+`src/main.rs` carries `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`. Rust
+gives every binary the *console* subsystem by default, and the Windows launcher then creates a
+console for it — which is why running the application brought up a command shell alongside it.
+
+Debug builds keep their console deliberately: a GUI-subsystem process has no stderr, and a panic
+message or the one `eprintln!` in `main.rs` would silently vanish from exactly the build someone is
+debugging. The consequence in a release build is that `cbor-ide.exe` launched from a terminal
+returns the prompt at once and prints nothing there.
+
+Confirmed on Windows on 2026-12-20: a release build runs as expected, with no console window.
 
 ## Status
 
@@ -225,4 +251,5 @@ fixed: the tracer runs on a background thread and the window stays live.
 
 What is still carried forward there: drag-select in the hex grid, `CborDoc::replace` keeping
 `meta.path` so a `Ctrl+S` after a COSE operation would overwrite the payload's own file, and the
-fact that Windows and macOS have never been built at all.
+release workflow, which has still never been run. macOS and Windows *have* now been built and run,
+on 2026-12-20 — see "Releases" above for what that turned up and what it does not cover.

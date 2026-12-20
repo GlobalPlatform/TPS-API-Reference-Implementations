@@ -43,11 +43,15 @@ use gpui_kit::{App, Menu, MenuItem};
 /// Which platform's menu conventions to build for.
 ///
 /// A parameter rather than a `#[cfg]`, which is the one structural decision in this file. This
-/// application is developed on Linux and **has never been built on macOS**
-/// (`README.md`, "Releases"), so a `#[cfg(target_os = "macos")]` block here would be the only copy
-/// of the macOS menu bar and nothing in the suite would ever compile it, let alone check its shape.
-/// Passing the platform in costs one argument and buys `the_macos_bar_opens_with_an_application_menu`
-/// and its neighbours below, which assert the macOS layout from a Linux test run.
+/// application is developed on Linux, which **cannot build the macOS target at all**, so a
+/// `#[cfg(target_os = "macos")]` block here would be the only copy of the macOS menu bar and
+/// nothing in the suite would ever compile it, let alone check its shape. Passing the platform in
+/// costs one argument and buys `the_macos_bar_opens_with_an_application_menu` and its neighbours
+/// below, which assert the macOS layout from a Linux test run.
+///
+/// That the bar this builds has now been *seen* on a Mac (2026-12-20, `PLAN.md`) does not weaken
+/// the argument: the machine that has one is not the machine the suite runs on, and a Mac is not in
+/// the loop of any change made here.
 ///
 /// [`current`](MenuPlatform::current) is the only place the host is consulted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
