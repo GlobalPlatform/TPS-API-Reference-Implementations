@@ -2807,6 +2807,37 @@ impl Ide {
         });
     }
 
+    /// `Hide CBOR IDE`, the macOS application menu's second command.
+    ///
+    /// Offered on macOS alone ([`menus::MenuPlatform`]) but compiled and handled everywhere: the
+    /// three `App` methods behind these handlers exist on every platform backend, and on Linux
+    /// each one logs "not implemented on Linux, ignoring the call" and returns
+    /// (`gpui-pre-linux/src/linux/platform.rs:716-726`). A `#[cfg(target_os = "macos")]` here
+    /// would be three handlers that nothing in this workspace can compile, since the macOS target
+    /// cannot be built from the machine this crate is developed on.
+    ///
+    /// No unsaved-work question, unlike [`Ide::on_quit`]: hiding a window does not discard
+    /// anything, and asking would make `cmd-h` — a reflex gesture on macOS — stop to hold a
+    /// conversation.
+    fn on_hide(&mut self, _: &actions::Hide, _window: &mut Window, cx: &mut Context<Self>) {
+        cx.hide();
+    }
+
+    /// `Hide Others`, bound to `cmd-alt-h` on macOS.
+    fn on_hide_others(
+        &mut self,
+        _: &actions::HideOthers,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.hide_other_apps();
+    }
+
+    /// `Show All`, the inverse of [`Ide::on_hide_others`] and unbound, as it is in macOS itself.
+    fn on_show_all(&mut self, _: &actions::ShowAll, _window: &mut Window, cx: &mut Context<Self>) {
+        cx.unhide_other_apps();
+    }
+
     /// Quitting goes through `cx.quit`, which runs the `on_app_quit` handler installed in [`main`]
     /// — so the settings are written once, by one route, however the application is closed.
     ///
@@ -4338,6 +4369,12 @@ impl Render for Ide {
             .on_action(cx.listener(Self::on_copy))
             .on_action(cx.listener(Self::on_paste))
             .on_action(cx.listener(Self::on_about))
+            // The macOS application menu's three other commands. Registered on every platform for
+            // the reason recorded on [`Ide::on_hide`]: the handlers compile everywhere and the
+            // *menu* is what varies, so the coverage tests reach them from a Linux run.
+            .on_action(cx.listener(Self::on_hide))
+            .on_action(cx.listener(Self::on_hide_others))
+            .on_action(cx.listener(Self::on_show_all))
             // The seven Phase 7 commands. `GenerateKey` was in the menu bar from Phase 2 with
             // nothing listening for it, which is what `the_keystore_items_have_handlers` is
             // against: an action registered in a menu and in no `on_action` is a command that
@@ -5863,6 +5900,9 @@ mod tests {
             actions::Copy.name(),
             actions::Paste.name(),
             actions::About.name(),
+            actions::Hide.name(),
+            actions::HideOthers.name(),
+            actions::ShowAll.name(),
         ]
     }
 
@@ -5892,27 +5932,36 @@ mod tests {
     /// did nothing at all for five phases. This is the cross-reference that catches that class of
     /// mistake: every action offered in any menu, on any tab, is either handled by the root view or
     /// listed as deliberately unhandled with a reason recorded beside it.
+    ///
+    /// Over both [`menus::MenuPlatform`]s, not just the host's. The macOS application menu is the
+    /// one part of the bar no run of this suite would otherwise see — the suite does not run on
+    /// macOS — and it is also the newest, so it is exactly where an unhandled item would hide.
     #[test]
     fn every_menu_item_is_handled_or_deliberately_not() {
         let handled = handled_actions();
         let unhandled = unhandled_actions();
-        for tab in Tab::ALL {
-            let menus = menus::menus(menus::MenuState {
-                tab,
-                ..menus::MenuState::default()
-            });
-            for menu in &menus {
-                for item in &menu.items {
-                    let gpui_kit::MenuItem::Action { action, .. } = item else {
-                        continue;
-                    };
-                    let name = action.name();
-                    assert!(
-                        handled.contains(&name) || unhandled.contains(&name),
-                        "`{name}` is in the {} menu on {tab:?} and is neither handled nor \
-                         recorded as deliberately unhandled",
-                        menu.name
-                    );
+        for platform in menus::MenuPlatform::ALL {
+            for tab in Tab::ALL {
+                let menus = menus::menus_for(
+                    menus::MenuState {
+                        tab,
+                        ..menus::MenuState::default()
+                    },
+                    platform,
+                );
+                for menu in &menus {
+                    for item in &menu.items {
+                        let gpui_kit::MenuItem::Action { action, .. } = item else {
+                            continue;
+                        };
+                        let name = action.name();
+                        assert!(
+                            handled.contains(&name) || unhandled.contains(&name),
+                            "`{name}` is in the {} menu on {tab:?} ({platform:?}) and is neither \
+                             handled nor recorded as deliberately unhandled",
+                            menu.name
+                        );
+                    }
                 }
             }
         }

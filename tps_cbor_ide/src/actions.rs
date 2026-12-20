@@ -110,6 +110,16 @@ actions!(
         ToggleOptions,
         // Help, which `UI_DESIGN.md:51` requires always be offered.
         About,
+        // The three commands a macOS application menu is expected to carry besides About and Quit.
+        // They are offered in that menu and nowhere else (`crate::menus::application_menu`), but
+        // they are defined, handled and tested on **every** platform rather than behind a
+        // `#[cfg(target_os = "macos")]`: this workspace is developed on Linux and cannot build the
+        // macOS target at all, so anything gated that way is code no test here ever compiles. The
+        // three `App` methods behind them exist on all three platform backends, so the handlers
+        // compile and the menu is what varies -- see [`crate::menus::MenuPlatform`].
+        Hide,
+        HideOthers,
+        ShowAll,
     ]
 );
 
@@ -127,16 +137,31 @@ actions!(
 /// `new` unwraps (`gpui-pre/src/keymap/binding.rs:47`) — so every binding below would have taken
 /// the application down at start-up. `load` takes the OS from `cx` and resolves it.
 ///
-/// `Quit` is deliberately *not* bound here. On macOS `cmd-q` is the OS's own and arrives through
-/// the application menu; on Linux and Windows the convention is the window close button or
-/// `alt-F4`, neither of which is ours to bind. Binding `secondary-q` as well would add a shortcut
-/// no platform actually expects.
+/// **A correction, and the reason [`macos_keymap`] exists.** This said `Quit` was deliberately
+/// unbound because "on macOS `cmd-q` is the OS's own and arrives through the application menu".
+/// It is not, and it does not. AppKit supplies no items whatsoever to a menu bar built
+/// programmatically — it only renders the *first* menu in the bar as the application menu — and
+/// GPUI takes each item's key equivalent from this keymap
+/// (`gpui-pre-macos/src/platform.rs:345-366`, applied at `:399`). An unbound `Quit` is therefore a
+/// `Quit` with no shortcut, which is what `cmd-q` did on macOS until [`macos_keymap`] bound it.
+/// The claim is recorded rather than quietly deleted because it is the same false premise that put
+/// the File menu's items in the application menu, and it would be believed again.
+///
+/// On Linux and Windows `Quit` stays unbound: there the convention is the window close button or
+/// `alt-F4`, neither of which is ours to bind.
 pub fn bind_keys(cx: &mut App) {
     let context = Rc::new(
         KeyBindingContextPredicate::parse(CONTEXT).expect("the `Ide` key context is a valid one"),
     );
 
-    let bindings: Vec<KeyBinding> = keymap()
+    // `cfg!` rather than `#[cfg]`, so both arms are compiled and type-checked on every host; the
+    // macOS keystrokes are parse-checked by the tests below wherever they run.
+    let mut entries = keymap();
+    if cfg!(target_os = "macos") {
+        entries.extend(macos_keymap());
+    }
+
+    let bindings: Vec<KeyBinding> = entries
         .into_iter()
         .map(|(keystrokes, action)| {
             KeyBinding::load(keystrokes, action, Some(context.clone()), false, None, cx)
@@ -147,7 +172,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(bindings);
 }
 
-/// Every shortcut, as the keystroke text and the action it dispatches.
+/// Every shortcut every platform gets, as the keystroke text and the action it dispatches.
 ///
 /// Separate from [`bind_keys`] so that the keystrokes can be parsed in a test without an
 /// application; see `every_keystroke_parses_on_every_platform`.
@@ -178,6 +203,31 @@ fn keymap() -> Vec<(&'static str, Box<dyn gpui_kit::Action>)> {
     ]
 }
 
+/// The shortcuts only macOS gets: the application menu's three commands that have one there.
+///
+/// Installed by [`bind_keys`] on macOS alone, but **not** `#[cfg]`-gated as a function, so that
+/// `every_keystroke_parses_on_every_platform` and `no_keystroke_is_bound_twice` check these three
+/// wherever the suite runs. An unparseable keystroke panics at start-up, and a keymap only the
+/// macOS build compiles is a keymap only a macOS user discovers is broken.
+///
+/// `secondary-` resolves to `cmd` here, so these read `cmd-q`, `cmd-h` and `cmd-alt-h` — the
+/// system's own spellings, and chords that belong nowhere but macOS: `ctrl-q` is not a quit
+/// convention this application should claim, and `ctrl-h` is already the editor's Replace.
+///
+/// `cmd-h` does **not** collide with that Replace, which is the one thing worth checking here
+/// before reading `the_replace_action_is_deliberately_unbound`'s reasoning across: gpui-base
+/// binds the *literal* `ctrl-h` (`gpui-base/src/input/base/state.rs:316`), not `secondary-h`, so on
+/// macOS the editor's chord and this one are two different chords.
+///
+/// `ShowAll` is in the menu with no shortcut, which is what macOS itself does with it.
+fn macos_keymap() -> Vec<(&'static str, Box<dyn gpui_kit::Action>)> {
+    vec![
+        ("secondary-q", Box::new(Quit)),
+        ("secondary-h", Box::new(Hide)),
+        ("secondary-alt-h", Box::new(HideOthers)),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,9 +240,18 @@ mod tests {
     /// so this is the test that stands between a typo here and an application that cannot run at
     /// all. It is checked against every OS because `secondary-` resolves differently on each and
     /// only the host's answer would otherwise be exercised.
+    /// Both keymaps, as [`bind_keys`] installs them on macOS. Every test below reads this rather
+    /// than [`keymap`] alone: the macOS-only bindings are exactly the ones no run of this suite
+    /// would otherwise reach, since the suite does not run on macOS.
+    fn every_binding() -> Vec<(&'static str, Box<dyn gpui_kit::Action>)> {
+        let mut all = keymap();
+        all.extend(macos_keymap());
+        all
+    }
+
     #[test]
     fn every_keystroke_parses_on_every_platform() {
-        for (keystrokes, action) in keymap() {
+        for (keystrokes, action) in every_binding() {
             for os in [
                 OperatingSystem::Mac,
                 OperatingSystem::Linux,
@@ -220,7 +279,7 @@ mod tests {
     /// `FindNext` and `FindPrevious`, so only the keystrokes are checked for uniqueness.
     #[test]
     fn no_keystroke_is_bound_twice() {
-        let keymap = keymap();
+        let keymap = every_binding();
         for (index, (keystrokes, _)) in keymap.iter().enumerate() {
             assert!(
                 !keymap[..index].iter().any(|(other, _)| other == keystrokes),

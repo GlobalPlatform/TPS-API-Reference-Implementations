@@ -78,6 +78,9 @@ All domain logic — the document model, conversion, span mapping, CDDL validati
 COSE, key generation and the key store — is in `tps_cbor_core`. This crate is GPUI contact and
 nothing else; that is what keeps one tested copy of each algorithm shared with `tps_cbor_tui`.
 
+`macos/` holds the two files that make a Finder double-click behave — `Info.plist` and `bundle.sh`,
+which wraps a built binary in `CBOR IDE.app`. See "Releases" below.
+
 ## Design notes
 
 These are the decisions a reader is most likely to want explained, and the ones most likely to be
@@ -191,6 +194,27 @@ It lived in `tps_cbor_gui/examples/` until that crate was retired.
 `tps_cbor_ide-v*` tag. **It has never been run**, and Windows and macOS have never been built at
 all — the only platform this application has been exercised on is Linux/X11. The workflow's own
 header says the same thing.
+
+### macOS: build the `.app` bundle
+
+Finder launches a bare Unix executable *through Terminal*, so double-clicking `target/release/cbor-ide`
+brings up the application with a Terminal window behind it that stays open after it quits. Nothing in
+the application can prevent that; the fix is for the thing being double-clicked to be a bundle:
+
+```bash
+CFLAGS=-fno-lto CXXFLAGS=-fno-lto cargo build --release
+macos/bundle.sh                       # builds target/release/CBOR IDE.app
+open "target/release/CBOR IDE.app"
+```
+
+`macos/bundle.sh` compiles nothing — it wraps an already-built binary, so it can also be pointed at
+a debug build or a CI artifact (`macos/bundle.sh target/debug/cbor-ide`). `macos/Info.plist` beside
+it carries the manifest and the reasons for each key, including why no document types are declared.
+The bundle is ad-hoc signed if `codesign` is on `PATH`.
+
+Both files are **untested**, like every other macOS path here. The release workflow still ships the
+bare binary; shipping a zipped `.app` built by this script is the recorded follow-up
+([`PLAN.md`](PLAN.md), "After Phase 8 — the macOS application menu, and a `.app` bundle").
 
 ## Status
 
