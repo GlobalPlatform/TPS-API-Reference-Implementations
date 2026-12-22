@@ -10,7 +10,7 @@
 //! menu description that `cx.set_menus` takes, out of `GlobalState::app_menus()`. So [`menus`]
 //! builds the structure once and [`install`] only chooses where to put it.
 //!
-//! Two facts about that worth knowing, since neither is documented upstream:
+//! Three facts about that worth knowing, since none of them is documented upstream:
 //!
 //! - **Populating `GlobalState` is the application's job.** gpui-component never calls
 //!   `set_app_menus` itself, so an `AppMenuBar` in a fresh app renders empty. The plan expected to
@@ -19,14 +19,69 @@
 //!   called after each [`install`] (`gpui-component/src/menu/app_menu_bar.rs:50`), which is why
 //!   [`install`] is cheap to call again and the caller is expected to do so whenever [`MenuState`]
 //!   changes. Greying `Save` out is a state change like any other.
+//! - **Nothing supplies the macOS application menu but this file.** `cx.set_menus` builds one
+//!   `NSMenuItem` per [`Menu`] and sets the result as the main menu
+//!   (`gpui-pre-macos/src/platform.rs:276-302`); it adds no menu of its own, and AppKit renders
+//!   whichever menu comes **first** as the application menu, under the application's name and
+//!   whatever title the menu was given. Through Phase 8 the first menu here was `File`, so macOS
+//!   showed the File menu's items — Open, Save, Save As, Quit — under `CBOR IDE`, and there was no
+//!   File menu at all. [`application_menu`] is the fix: a real application menu, first in the bar,
+//!   on macOS only.
+//!
+//! The correction matters beyond the one bug. Two comments in this crate asserted that macOS
+//! "supplies" the application menu and its `cmd-q` — see the note on [`crate::actions::bind_keys`]
+//! — and both were wrong in the same way. A programmatic menu bar gets exactly what it builds.
 
 use crate::actions::{
-    About, Copy, Decrypt, DeleteKey, Encrypt, Find, FindNext, FindPrevious, GenerateKey, ImportKey,
-    Open, OpenFolder, Paste, Quit, Replace, Save, SaveAs, Sign, SyntaxCheck, ToCbor, ToEdn,
-    ToggleOptions, Validate, Verify,
+    About, Copy, Decrypt, DeleteKey, Encrypt, Find, FindNext, FindPrevious, GenerateKey, Hide,
+    HideOthers, ImportKey, Open, OpenFolder, Paste, Quit, Replace, Save, SaveAs, ShowAll, Sign,
+    SyntaxCheck, ToCbor, ToEdn, ToggleOptions, Validate, Verify,
 };
 use crate::tab::Tab;
 use gpui_kit::{App, Menu, MenuItem};
+
+/// Which platform's menu conventions to build for.
+///
+/// A parameter rather than a `#[cfg]`, which is the one structural decision in this file. This
+/// application is developed on Linux, which **cannot build the macOS target at all**, so a
+/// `#[cfg(target_os = "macos")]` block here would be the only copy of the macOS menu bar and
+/// nothing in the suite would ever compile it, let alone check its shape. Passing the platform in
+/// costs one argument and buys `the_macos_bar_opens_with_an_application_menu` and its neighbours
+/// below, which assert the macOS layout from a Linux test run.
+///
+/// That the bar this builds has now been *seen* on a Mac (2026-12-20, `PLAN.md`) does not weaken
+/// the argument: the machine that has one is not the machine the suite runs on, and a Mac is not in
+/// the loop of any change made here.
+///
+/// [`current`](MenuPlatform::current) is the only place the host is consulted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuPlatform {
+    /// macOS: a system menu bar whose first menu is the application menu.
+    Mac,
+    /// Windows and Linux: an in-window menu bar, with no application menu.
+    Other,
+}
+
+impl MenuPlatform {
+    /// Every variant, for tests that must cover both layouts whatever host they run on.
+    ///
+    /// `#[cfg(test)]` because the application itself only ever asks for
+    /// [`current`](MenuPlatform::current): this is a binary crate, so `pub` does not stop
+    /// `dead_code` firing on an item only the test module reads, and `-D warnings` would then fail
+    /// the build. The gate is on `test`, not on a target, so both variants are still compiled and
+    /// checked by every run of the suite.
+    #[cfg(test)]
+    pub const ALL: [MenuPlatform; 2] = [MenuPlatform::Mac, MenuPlatform::Other];
+
+    /// The host's conventions.
+    pub fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            MenuPlatform::Mac
+        } else {
+            MenuPlatform::Other
+        }
+    }
+}
 
 /// The parts of the application's state the menu reflects.
 ///
@@ -109,22 +164,76 @@ pub fn operations(state: MenuState) -> Operations {
     }
 }
 
-/// Builds the menu bar.
-///
-/// `Quit` is in the File menu on Windows and Linux and in the application menu on macOS, which the
-/// OS supplies — so it is listed here unconditionally and simply appears twice on macOS, the same
-/// compromise Zed makes. It is the one item `UI_DESIGN.md:50` requires always be offered.
+/// Builds the menu bar for the host platform.
 pub fn menus(state: MenuState) -> Vec<Menu> {
-    let mut menus = vec![file_menu(state), edit_menu(state), view_menu(state)];
+    menus_for(state, MenuPlatform::current())
+}
+
+/// Builds the menu bar for a named platform.
+///
+/// `UI_DESIGN.md:49` asks the menu to "comply generally with the recommendations of the running
+/// system", and that is the whole of why this function has a second argument. Two of the three
+/// items `:50-51` requires always be offered move on macOS rather than stay put:
+///
+/// * **`Quit`** is the application menu's last item on macOS and the File menu's on Windows and
+///   Linux. It is offered either way, which is what `:50` asks; what it must not be is in both
+///   places at once, because `File → Quit` is not a thing on macOS. An earlier note here claimed
+///   the duplicate was harmless "the same compromise Zed makes" — Zed has no `File → Quit`.
+/// * **`About`** is the application menu's first item on macOS and the Help menu's only one
+///   elsewhere. The Help menu is therefore dropped on macOS rather than left holding nothing: an
+///   empty menu in the bar is worse than no menu, and `:51`'s "a help option is always offered" is
+///   satisfied by the item, wherever the system expects to find it. Recorded in `PLAN.md` as a
+///   divergence, since `:51` reads as a Help *menu* if read strictly.
+pub fn menus_for(state: MenuState, platform: MenuPlatform) -> Vec<Menu> {
+    let mut menus = Vec::with_capacity(6);
+    if platform == MenuPlatform::Mac {
+        menus.push(application_menu());
+    }
+    menus.push(file_menu(state, platform));
+    menus.push(edit_menu(state));
+    menus.push(view_menu(state));
     if state.tab == Tab::Cose {
         menus.push(keystore_menu(state));
     }
-    menus.push(help_menu());
+    if platform == MenuPlatform::Other {
+        menus.push(help_menu());
+    }
     menus
 }
 
-fn file_menu(state: MenuState) -> Menu {
-    Menu::new("File").items([
+/// The macOS application menu: the one menu AppKit treats specially and nothing but this file
+/// supplies.
+///
+/// Its title is ignored on macOS — AppKit renders the first menu under the application's own name,
+/// which comes from the bundle's `CFBundleName` (`macos/Info.plist`) or from the executable name
+/// when run unbundled. [`crate::ABOUT_NAME`] is used anyway, so the three spellings of this
+/// application's name stay tied together and the in-window bar would have something sensible to
+/// show if this menu ever reached one.
+///
+/// The contents are the macOS standard set, less the two that are not ours to offer: there is no
+/// `Settings...` because this application has no settings dialog (`~/.config/tps-cbor/settings.toml`
+/// is written, not edited, by it), and no `Services` submenu, because gpui-pre's `SystemMenuType`
+/// handling passes the *menu item* to `setServicesMenu:` where AppKit documents a menu
+/// (`gpui-pre-macos/src/platform.rs:452-466`) and an unverifiable call into AppKit is not worth a
+/// submenu nobody asked for.
+fn application_menu() -> Menu {
+    let name = crate::ABOUT_NAME;
+    Menu::new(name).items([
+        MenuItem::action(format!("About {name}"), About),
+        MenuItem::separator(),
+        // `cmd-h`, `cmd-alt-h` and no shortcut respectively, from
+        // [`crate::actions::macos_keymap`]. macOS expects all three in this menu and in this
+        // order, and expects `cmd-h` in particular to work; it does not supply any of them.
+        MenuItem::action(format!("Hide {name}"), Hide),
+        MenuItem::action("Hide Others", HideOthers),
+        MenuItem::action("Show All", ShowAll),
+        MenuItem::separator(),
+        MenuItem::action(format!("Quit {name}"), Quit),
+    ])
+}
+
+fn file_menu(state: MenuState, platform: MenuPlatform) -> Menu {
+    let mut items = vec![
         MenuItem::action("Open...", Open),
         // An addition to `UI_DESIGN.md:68`'s File menu, and the reason is beside
         // [`crate::actions::OpenFolder`]: one picker cannot offer files and directories at once on
@@ -134,9 +243,13 @@ fn file_menu(state: MenuState) -> Menu {
         MenuItem::separator(),
         MenuItem::action("Save", Save).disabled(!state.has_path),
         MenuItem::action("Save As...", SaveAs),
-        MenuItem::separator(),
-        MenuItem::action("Quit", Quit),
-    ])
+    ];
+    // On macOS this is the application menu's last item instead; see [`menus_for`].
+    if platform == MenuPlatform::Other {
+        items.push(MenuItem::separator());
+        items.push(MenuItem::action("Quit", Quit));
+    }
+    Menu::new("File").items(items)
 }
 
 fn edit_menu(state: MenuState) -> Menu {
@@ -226,8 +339,17 @@ fn keystore_menu(state: MenuState) -> Menu {
     ])
 }
 
+/// Windows and Linux only; on macOS the one item here is the application menu's first.
+///
+/// The item read `About cbor-ide` — the *binary's* name — while the dialog it opens is titled
+/// `CBOR IDE`. Both spellings are deliberate and documented ([`crate::ABOUT_NAME`]), but the menu
+/// item should match the window it produces, so it now uses the same constant the macOS
+/// application menu does.
 fn help_menu() -> Menu {
-    Menu::new("Help").items([MenuItem::action("About cbor-ide", About)])
+    Menu::new("Help").items([MenuItem::action(
+        format!("About {}", crate::ABOUT_NAME),
+        About,
+    )])
 }
 
 /// Installs the menu for the running platform.
@@ -276,37 +398,145 @@ mod tests {
             .1
     }
 
-    /// The three things `UI_DESIGN.md:50-52` says must *always* be offered, on every tab and in
-    /// every state. This is the one test that would catch them being lost to a refactor.
+    /// Where `Quit` and `About` live, per platform: the menu that holds them and the item that
+    /// names them. Written once here because four tests below need the same pair and a test that
+    /// hard-codes "File"/"Quit" is a test that passes on the wrong platform.
+    fn quit_and_about(platform: MenuPlatform) -> [(&'static str, String); 2] {
+        match platform {
+            MenuPlatform::Mac => [
+                (crate::ABOUT_NAME, format!("Quit {}", crate::ABOUT_NAME)),
+                (crate::ABOUT_NAME, format!("About {}", crate::ABOUT_NAME)),
+            ],
+            MenuPlatform::Other => [
+                ("File", "Quit".to_owned()),
+                ("Help", format!("About {}", crate::ABOUT_NAME)),
+            ],
+        }
+    }
+
+    /// The three things `UI_DESIGN.md:50-52` says must *always* be offered, on every tab, in every
+    /// state and now on both platforms' layouts. This is the one test that would catch them being
+    /// lost to a refactor.
+    ///
+    /// `Quit` and the help item are looked up through [`quit_and_about`] rather than at a fixed
+    /// address, which is the half of this test that is new: it asserted `File → Quit` on every
+    /// platform, and so passed happily for eight phases while macOS had no File menu at all.
     #[test]
     fn quit_help_and_find_are_always_offered() {
-        for tab in Tab::ALL {
-            for read_only in [false, true] {
-                let state = MenuState {
-                    tab,
-                    read_only,
-                    ..MenuState::default()
-                };
-                let menus = menus(state);
+        for platform in MenuPlatform::ALL {
+            for tab in Tab::ALL {
+                for read_only in [false, true] {
+                    let state = MenuState {
+                        tab,
+                        read_only,
+                        ..MenuState::default()
+                    };
+                    let menus = menus_for(state, platform);
+                    let [(quit_menu, quit_item), (about_menu, about_item)] =
+                        quit_and_about(platform);
 
-                assert!(
-                    enabled(&menus, "File", "Quit"),
-                    "{tab:?}: Quit must be offered and usable"
-                );
-                assert!(
-                    !menu(&menus, "Help").items.is_empty(),
-                    "{tab:?}: a Help menu must be offered"
-                );
-                for item in ["Find...", "Find Next"] {
                     assert!(
-                        enabled(&menus, "Edit", item),
-                        "{tab:?}: `{item}` must be offered"
+                        enabled(&menus, quit_menu, &quit_item),
+                        "{platform:?}/{tab:?}: Quit must be offered and usable"
+                    );
+                    assert!(
+                        enabled(&menus, about_menu, &about_item),
+                        "{platform:?}/{tab:?}: a help option must be offered"
+                    );
+                    for item in ["Find...", "Find Next"] {
+                        assert!(
+                            enabled(&menus, "Edit", item),
+                            "{platform:?}/{tab:?}: `{item}` must be offered"
+                        );
+                    }
+                    assert!(
+                        enabled(&menus, "Edit", "Copy"),
+                        "{platform:?}/{tab:?}: Copy must be offered"
                     );
                 }
+            }
+        }
+    }
+
+    /// The bug this platform split exists for. AppKit renders the **first** menu in the bar as the
+    /// application menu, so on macOS the first menu must be the application's own and not `File`.
+    ///
+    /// Asserts the position, not just the presence: a `File` menu that is merely *also* in the bar
+    /// is exactly the state Phase 8 shipped, where macOS showed Open, Save, Save As and Quit under
+    /// `CBOR IDE` and had no File menu.
+    #[test]
+    fn the_macos_bar_opens_with_an_application_menu() {
+        for tab in Tab::ALL {
+            let menus = menus_for(
+                MenuState {
+                    tab,
+                    ..MenuState::default()
+                },
+                MenuPlatform::Mac,
+            );
+
+            assert_eq!(
+                menus[0].name,
+                crate::ABOUT_NAME,
+                "{tab:?}: the first menu on macOS is the application menu"
+            );
+            assert_eq!(
+                menus[1].name, "File",
+                "{tab:?}: File must be the second menu, not the first"
+            );
+            for item in ["Open...", "Save", "Save As..."] {
                 assert!(
-                    enabled(&menus, "Edit", "Copy"),
-                    "{tab:?}: Copy must be offered"
+                    items(menu(&menus, "File"))
+                        .iter()
+                        .any(|(name, _)| name == item),
+                    "{tab:?}: `{item}` belongs in the File menu"
                 );
+            }
+        }
+    }
+
+    /// Windows and Linux have no application menu at all: there is nowhere for it to go in an
+    /// in-window bar, and the items it carries are the File menu's there.
+    #[test]
+    fn the_application_menu_is_macos_only() {
+        let menus = menus_for(MenuState::default(), MenuPlatform::Other);
+        assert_eq!(menus[0].name, "File");
+        assert!(
+            !menus.iter().any(|menu| menu.name == crate::ABOUT_NAME),
+            "there is no application menu off macOS"
+        );
+    }
+
+    /// `Quit` and `About` are offered **once** each, on both platforms. Two `Quit`s is not a
+    /// cosmetic matter on macOS: `File → Quit` is not a menu item a Mac user expects to find, and
+    /// the one in the application menu is the one the system's own conventions put there.
+    #[test]
+    fn quit_and_about_are_each_offered_exactly_once() {
+        use gpui_kit::Action as _;
+
+        for platform in MenuPlatform::ALL {
+            for tab in Tab::ALL {
+                let menus = menus_for(
+                    MenuState {
+                        tab,
+                        ..MenuState::default()
+                    },
+                    platform,
+                );
+                for action in [Quit.name(), About.name()] {
+                    let count = menus
+                        .iter()
+                        .flat_map(|menu| &menu.items)
+                        .filter(|item| match item {
+                            MenuItem::Action { action: a, .. } => a.name() == action,
+                            _ => false,
+                        })
+                        .count();
+                    assert_eq!(
+                        count, 1,
+                        "{platform:?}/{tab:?}: `{action}` appears {count} times"
+                    );
+                }
             }
         }
     }

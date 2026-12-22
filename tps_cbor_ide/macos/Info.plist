@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries
+    SPDX-License-Identifier: MIT
+
+    The bundle manifest for `CBOR IDE.app`, assembled by `bundle.sh` in this directory.
+    `@VERSION@` is substituted there from this crate's `Cargo.toml`; everything else is literal.
+
+    Why a bundle exists at all: double-clicking the bare `target/release/cbor-ide` in Finder opens
+    it as a `public.unix-executable`, which Finder runs *through Terminal* — so the application
+    comes up with a Terminal window behind it that stays open after it quits. Nothing in the
+    application can prevent that; it is Finder's launch path for a Unix executable, and the only
+    way out of it is for the thing being double-clicked to be a bundle.
+
+    `CFBundleDocumentTypes` is deliberately absent. Declaring the CBOR, EDN and CDDL extensions
+    would let Finder open those files *with* this application, and Finder delivers them as an
+    `openFiles:` Apple Event rather than as arguments — which `paths_from_args` in `src/main.rs`,
+    reading `std::env::args` and nothing else, would never see. The files would be silently
+    ignored, which is worse than not offering the association.
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+
+    <!-- The binary inside Contents/MacOS. Cargo's `[[bin]] name`, unchanged: the bundle wraps it
+         rather than renaming it, so `Contents/MacOS/cbor-ide` is still runnable from a shell and
+         still answers the positional file arguments it always has. -->
+    <key>CFBundleExecutable</key>
+    <string>cbor-ide</string>
+
+    <key>CFBundleIdentifier</key>
+    <string>org.globalplatform.cbor-ide</string>
+
+    <!-- What AppKit titles the application menu with, and what the Dock and the About box show.
+         The same spelling as `crate::ABOUT_NAME`, so the menu, the About dialog and the Dock all
+         read `CBOR IDE`. -->
+    <key>CFBundleName</key>
+    <string>CBOR IDE</string>
+
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@VERSION@</string>
+
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+
+    <!-- Required for a programmatically built AppKit application: without it the bundle launches
+         with no principal class and the menu bar `cx.set_menus` installs has nothing to attach to. -->
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+
+    <key>NSHighResolutionCapable</key>
+    <true/>
+
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
+
+    <!-- An untested claim: no part of this repository has ever been built on macOS, so this is the
+         floor gpui-pre's own backend implies rather than a version this application has been run
+         on. Raise it if a launch on 11.x fails. -->
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+
+    <!-- No `CFBundleIconFile`: there is no icon asset in this repository, and naming one that does
+         not exist makes Finder fall back to the generic application icon anyway. -->
+</dict>
+</plist>
